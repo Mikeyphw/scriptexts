@@ -2,7 +2,7 @@
 
 The consumer enrollment is reviewed in `config/devtool-consumer-qualification.json`.
 The independent Devtool adapter is pinned by the workflow to commit
-`713f564f84a42cb6fbf130344be6fb25163aba7a`.
+`1f8716b62822cd80c64c089bbad1dc12953bae20`.
 
 On an ordinary push to main with the enrolled workflow and policy unchanged,
 the adapter independently checks the exact validation job and its required npm
