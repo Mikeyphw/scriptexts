@@ -57,7 +57,7 @@
         return {
             slug: match[1],
             threadId: match[2],
-            currentPage: Number(match[3] || "1"),
+            currentPage: getPageNumberFromUrl(sourceLocation.href),
         };
     }
 
@@ -108,58 +108,41 @@
         return buildThreadPageUrl(threadInfo, pageNumber);
     }
 
-    function getPageNumbersFromDocument(root, threadInfo, baseUrl = buildThreadPageUrl(threadInfo, threadInfo.currentPage)) {
+    function getPageNumbersFromDocument(root, threadInfo, baseUrl = sourceLocation.href, advertised = new Map()) {
         const pageNumbers = new Set([1, threadInfo.currentPage || 1]);
         const selectors = [
-            ".pageNav a[href]",
-            ".pageNav-main a[href]",
-            ".pageNav-page a[href]",
-            ".pageNav-jump[href]",
-            "a[href*='/page-']",
-            "link[rel='next'][href]",
-            "link[rel='prev'][href]",
+            ".pageNav a[href]", ".pageNavSimple a[href]", ".pageNav-main a[href]",
+            ".pageNav-page a[href]", ".pageNav-jump[href]", "a[href*='/page-']",
+            "a[href*='page=']", "a[rel='next'][href]", "a[rel='prev'][href]",
+            "link[rel='next'][href]", "link[rel='prev'][href]",
         ].join(", ");
-
         root.querySelectorAll(selectors).forEach(link => {
             const raw = link.getAttribute("href") || link.href || "";
             let href;
             try { href = new URL(raw, baseUrl).href; } catch { return; }
-
-            if (!isSameThreadUrl(href, threadInfo)) {
-                return;
-            }
-
-            pageNumbers.add(getPageNumberFromUrl(href));
-            const textPageNumber = Number((link.textContent || "").trim());
-
-            if (Number.isInteger(textPageNumber) && textPageNumber > 0) {
-                pageNumbers.add(textPageNumber);
-            }
+            if (!isSameThreadUrl(href, threadInfo)) return;
+            const page = getPageNumberFromUrl(href);
+            if (!Number.isSafeInteger(page) || page < 1 || page > config.maxPages) return;
+            pageNumbers.add(page);
+            // Preserve the actual same-thread URL, including query-style pagination.
+            // Ignore non-pagination links rather than interpreting their label as a page.
+            if (page > 1) advertised.set(page, normalizeUrl(href));
         });
-
         const titleText = root.title || root.querySelector("title")?.textContent || "";
         const titleMatch = titleText.match(/\bPage\s+(\d+)\b/i);
-
-        if (titleMatch) {
-            pageNumbers.add(Number(titleMatch[1]));
-        }
-
-        return Array.from(pageNumbers)
-            .filter(pageNumber => Number.isInteger(pageNumber) && pageNumber > 0);
+        if (titleMatch) pageNumbers.add(Number(titleMatch[1]));
+        return Array.from(pageNumbers).filter(n => Number.isSafeInteger(n) && n > 0);
     }
 
-    function discoverThreadPageUrls(root, threadInfo, baseUrl) {
-        const pageNumbers = getPageNumbersFromDocument(root, threadInfo, baseUrl);
+    function discoverThreadPageUrls(root, threadInfo, baseUrl, advertised = new Map()) {
+        const pageNumbers = getPageNumbersFromDocument(root, threadInfo, baseUrl, advertised);
         const lastPage = Math.min(config.maxPages, Math.max(1, ...pageNumbers));
-
-        return Array.from({ length: lastPage }, (_, index) =>
-            buildThreadPageUrl(threadInfo, index + 1)
-        );
+        return Array.from({length:lastPage}, (_, index) =>
+            advertised.get(index + 1) || buildThreadPageUrl(threadInfo, index + 1));
     }
 
     function isCurrentDocumentUrl(url, threadInfo) {
-        const currentPageUrl = buildThreadPageUrl(threadInfo, threadInfo.currentPage);
-        return stripUrlForCompare(url) === stripUrlForCompare(currentPageUrl);
+        return isSameThreadUrl(url, threadInfo) && getPageNumberFromUrl(url) === threadInfo.currentPage;
     }
 
     function isAttachmentUrl(url) {
@@ -299,7 +282,7 @@
 
         const text = String(value).replace(/\\\//g, "/");
         const absoluteMatches = text.match(/https?:\/\/[^"'<>\s)]+/gi) || [];
-        const relativeMatches = text.match(/\/(?:data\/)?(?:video|attachments|lsvideo)\/[^"'<>\s)]+/gi) || [];
+        const relativeMatches = text.replace(/https?:\/\/[^"'<>\s)]+/gi, "").match(/\/(?:data\/)?(?:video|attachments|lsvideo)\/[^"'<>\s)]+/gi) || [];
 
         return [...absoluteMatches, ...relativeMatches]
             .map(item => item.replace(/[),.;]+$/g, ""));
@@ -323,37 +306,26 @@
         return [...new Set(values.flat().map(normalizeUrl).filter(Boolean).filter(isVideoCandidateUrl))];
     }
 
-    function getVideoUrlsNearElement(element) {
-        if (!element) {
-            return [];
-        }
+    const videoOwnerSelector = "video, .video-easter-egg-poster";
 
-        const scopes = [
-            element,
-            element.closest?.(".newVideoDiv, .pg-hydrated-video, .bbMediaWrapper-inner, .bbMediaWrapper, .file, .message-cell--main, .bbWrapper"),
-            element.parentElement,
-        ].filter(Boolean);
-
-        const urls = [];
-
-        new Set(scopes).forEach(scope => {
-            urls.push(...collectUrlsFromElement(scope));
-
-            scope.querySelectorAll?.("a[href], source[src], video[src], [data-src], [data-url], [data-video-url], [data-file-url]").forEach(node => {
-                urls.push(node.href, node.src, node.currentSrc);
-                urls.push(
-                    node.getAttribute("href"),
-                    node.getAttribute("src"),
-                    node.getAttribute("data-src"),
-                    node.getAttribute("data-url"),
-                    node.getAttribute("data-video-url"),
-                    node.getAttribute("data-file-url")
-                );
-                urls.push(...collectUrlsFromElement(node));
-            });
-        });
-
+    function collectVideoUrlsInScope(scope) {
+        if (!scope) return [];
+        const urls = collectUrlsFromElement(scope);
+        scope.querySelectorAll?.("*").forEach(node => urls.push(...collectUrlsFromElement(node)));
         return getUniqueVideoUrls(urls);
+    }
+
+    function getVideoUrlsNearElement(element) {
+        if (!element) return [];
+        // Sources on a video or poster belong to that element, not to every
+        // video elsewhere in the post. Only use a single-owner media wrapper.
+        const direct = collectVideoUrlsInScope(element);
+        if (direct.length) return direct;
+        const wrapper = element.closest?.(".newVideoDiv, .pg-hydrated-video, .bbMediaWrapper-inner, .bbMediaWrapper, .file");
+        if (wrapper && wrapper !== element && wrapper.querySelectorAll(videoOwnerSelector).length === 1) {
+            return collectVideoUrlsInScope(wrapper);
+        }
+        return [];
     }
 
     function getVideoMimeType(format) {
@@ -568,11 +540,7 @@
     }
 
     function getCanonicalVideoAssetId(item) {
-        const candidates = [
-            ...(item.sources || []),
-            item.src,
-            item.workingUrl,
-        ].map(normalizeUrl).filter(Boolean);
+        const candidates = [item.src].map(normalizeUrl).filter(Boolean);
 
         for (const candidate of candidates) {
             const path = getPath(candidate);
@@ -595,9 +563,6 @@
                 return `video:${assetId}`;
             }
 
-            if (item.poster) {
-                return `video-poster:${normalizeUrl(item.poster)}`;
-            }
         }
 
         return `${item.type}:${normalizeUrl(item.src)}`;
@@ -734,7 +699,7 @@
 
             const unlockedSources = getVideoUrlsNearElement(poster);
             const guessedSources = buildVideoCandidatesFromPoster(imageUrl);
-            const sources = getUniqueVideoUrls([...unlockedSources, ...guessedSources]);
+            const sources = unlockedSources.length ? unlockedSources : guessedSources;
 
             if (sources.length === 0) {
                 return;
@@ -818,8 +783,7 @@
 
     function getVideoSources(video) {
         const sourceUrls = [
-            video.currentSrc,
-            video.src,
+            video.getAttribute("src"),
             video.getAttribute("data-src"),
             video.getAttribute("data-url"),
             ...Array.from(video.querySelectorAll("source")).flatMap(source => [
@@ -829,10 +793,11 @@
                 source.getAttribute("data-src"),
                 source.getAttribute("data-url"),
             ]),
-            ...getVideoUrlsNearElement(video),
+            video.currentSrc,
         ];
 
-        return getUniqueVideoUrls(sourceUrls);
+        const direct = getUniqueVideoUrls(sourceUrls);
+        return direct.length ? direct : getVideoUrlsNearElement(video);
     }
 
     function scanMedia(root = document, pageNumber = 1) {
@@ -955,7 +920,7 @@
 
             // One bounded subtree scan per post replaces the old per-link rescans while
             // retaining support for video URLs hidden in arbitrary wrapper attributes.
-            const discoveredVideoUrls = getVideoUrlsNearElement(scope);
+            const discoveredVideoUrls = collectVideoUrlsInScope(scope);
             const linkedVideos = discoveredVideoUrls.filter(sourceUrl => {
                 const normalized = normalizeUrl(sourceUrl);
 
@@ -966,21 +931,14 @@
                 knownVideoUrls.add(normalized);
                 return true;
             }).map(sourceUrl => {
-                const posterImage = scope.querySelector(
-                    "video[poster], .video-easter-egg-poster img, img[src*='/attachments/posters/'], img[src*='/lsvideo/thumbnails/']"
-                );
-
                 return {
                     type: "video",
-                    el: scope,
+                    el: null,
                     src: sourceUrl,
                     sources: [sourceUrl],
-                    poster: normalizeUrl(
-                        posterImage?.getAttribute("poster") ||
-                        posterImage?.currentSrc ||
-                        posterImage?.src ||
-                        posterImage?.dataset?.src
-                    ),
+                    // No provable owner: leave the poster empty rather than borrow
+                    // another video's thumbnail or duration.
+                    poster: "",
                     width: 300,
                     height: 169,
                     pageNumber,
@@ -1046,7 +1004,7 @@
     }
 
     function getWorkingUrlCacheKey(item) {
-        return `pg_working_url:${getThreadCacheId()}:${item.id}`;
+        return `pg_working_url:${getThreadCacheId()}:v2:${item.id}`;
     }
 
     function loadCachedWorkingUrl(item) {
@@ -1070,7 +1028,7 @@
     }
 
     function getDurationCacheKey(item) {
-        return `pg_video_duration:${getThreadCacheId()}:${item.id || hashString(item.src || "")}`;
+        return `pg_video_duration:${getThreadCacheId()}:v2:${item.id || hashString(item.src || "")}`;
     }
 
     function loadCachedVideoDuration(item) {
@@ -1357,6 +1315,7 @@
 
             request.onsuccess = () => resolve(request.result);
             request.onerror = () => reject(request.error || new Error("Could not open cache database."));
+            request.onblocked = () => reject(new Error("Cache database upgrade blocked."));
         });
 
         return dbPromise;
@@ -1667,6 +1626,7 @@
                 key: `meta:${getThreadCacheId()}:media`,
                 threadId: getThreadCacheId(),
                 kind: "mediaMeta",
+                scannerRevision: 2,
                 size: JSON.stringify(items).length,
                 items,
                 createdAt: now,
@@ -1706,7 +1666,7 @@
         try {
             const record = await getCacheRecord(`meta:${getThreadCacheId()}:media`);
 
-            if (!record?.items?.length) {
+            if (record?.scannerRevision !== 2 || !record?.items?.length) {
                 return 0;
             }
 
@@ -1915,6 +1875,17 @@
 
 
     function yieldToUi() {
+        if (isSourceDocument && document.visibilityState === "hidden" && typeof MessageChannel === "function") {
+            return new Promise(resolve => {
+                const channel = new MessageChannel();
+                channel.port1.onmessage = () => {
+                    channel.port1.close();
+                    channel.port2.close();
+                    resolve();
+                };
+                channel.port2.postMessage(null);
+            });
+        }
         return new Promise(resolve => setTimeout(resolve, 0));
     }
 
@@ -1981,6 +1952,7 @@
                     return {
                         document: new DOMParser().parseFromString(html, "text/html"),
                         attempts: attempt,
+                        url: response.url || url,
                     };
                 }
 
@@ -2034,16 +2006,35 @@
         const markers = Array.from(root.querySelectorAll("article.message, .message, [data-content=message]"), node => {
             const id = node.getAttribute("data-content") || node.id || node.getAttribute("data-author") || "";
             const time = node.querySelector("time")?.getAttribute("datetime") || "";
-            const mediaCount = node.querySelectorAll("img, video, source, a[href]").length;
-            return `${id}:${time}:${mediaCount}`;
+            const media = Array.from(node.querySelectorAll("img, video, source, a[href], [data-video-url], [data-file-url], [data-src], [data-url]"), element =>
+                ["src", "href", "poster", "data-video-url", "data-file-url", "data-src", "data-url"]
+                    .map(name => element.getAttribute(name) || "").join("|"));
+            return `${id}:${time}:${hashString(media.join("\n"))}`;
         });
         return hashString(markers.join("|") || root.textContent?.slice(0, 4096) || "");
     }
 
+    // Optional cache I/O must never hold the scan hostage if IndexedDB is
+    // blocked, unavailable, or slow while the original tab is backgrounded.
+    let scanCacheUnavailable = false;
+    async function withScanCacheDeadline(operation) {
+        if (scanCacheUnavailable) return null;
+        let timer;
+        try {
+            return await Promise.race([
+                operation(),
+                new Promise((_, reject) => { timer = setTimeout(() => {
+                    scanCacheUnavailable = true;
+                    reject(new Error("Scan cache deadline exceeded."));
+                }, 3000); }),
+            ]);
+        } finally { clearTimeout(timer); }
+    }
+
     async function loadPageScanCache(pageNumber) {
         try {
-            const record = await getCacheRecord(getPageScanCacheKey(pageNumber));
-            if (!record || record.kind !== "pageScan" || !Array.isArray(record.items)) {
+            const record = await withScanCacheDeadline(() => getCacheRecord(getPageScanCacheKey(pageNumber)));
+            if (!record || record.kind !== "pageScan" || record.scannerRevision !== 2 || !Array.isArray(record.items)) {
                 return null;
             }
             return { ...record, stale: Boolean(record.expiresAt && record.expiresAt < Date.now()) };
@@ -2057,10 +2048,11 @@
         try {
             const serializedItems = items.map(serializeMediaItem);
             const now = Date.now();
-            await putCacheRecord({
+            await withScanCacheDeadline(() => putCacheRecord({
                 key: getPageScanCacheKey(pageNumber),
                 threadId: getThreadCacheId(),
                 kind: "pageScan",
+                scannerRevision: 2,
                 pageNumber,
                 pageUrl: url,
                 signature: signatureOverride || fingerprintThreadPage(pageDocument),
@@ -2069,7 +2061,7 @@
                 createdAt: now,
                 expiresAt: now + config.pageScanCacheTtlMs,
                 temporary: false,
-            });
+            }));
         } catch (error) {
             addDebugLog("warn", "Page scan cache save failed.", { pageNumber, error: stringifyDebugValue(error) });
         }
@@ -2102,11 +2094,12 @@
         setActionButtonsDisabled(true);
         setCancelButtonVisible(true);
         const signal = state.scanAbortController.signal;
-        const discoveredPages = discoverThreadPageUrls(document, threadInfo);
+        const advertised = new Map();
+        const discoveredPages = discoverThreadPageUrls(document, threadInfo, sourceLocation.href, advertised);
         const queue = mode === "recent" ? discoveredPages.slice(-5) : discoveredPages;
         let lastPage = Math.max(1, ...queue.map(getPageNumberFromUrl));
         function extendQueue(pageDocument, url) {
-            const upper = Math.min(config.maxPages, Math.max(...getPageNumbersFromDocument(pageDocument, threadInfo, url)));
+            const upper = Math.min(config.maxPages, Math.max(...getPageNumbersFromDocument(pageDocument, threadInfo, url, advertised)));
             if (upper <= lastPage) return;
             for (let page = lastPage + 1; page <= upper; page++) queue.push(buildThreadPageUrl(threadInfo, page));
             lastPage = upper;
@@ -2117,7 +2110,6 @@
         let reused = 0;
         let changed = 0;
         let pendingMedia = [];
-        let pagesSinceFlush = 0;
 
         const flushPendingMedia = () => {
             if (pendingMedia.length === 0) {
@@ -2126,7 +2118,6 @@
 
             const batch = pendingMedia;
             pendingMedia = [];
-            pagesSinceFlush = 0;
             return addMediaItems(batch);
         };
 
@@ -2138,7 +2129,7 @@
             for (let cursor = 0; cursor < queue.length;) {
                 assertNotAborted(signal);
                 const windowSize = Math.max(1, config.scanConcurrency);
-                const workQueue = queue.slice(cursor, cursor + windowSize);
+                const workQueue = queue.slice(cursor, cursor + windowSize).map(url => advertised.get(getPageNumberFromUrl(url)) || url);
                 cursor += workQueue.length;
                 await runConcurrent(workQueue, windowSize, async url => {
                 if (signal.aborted) return;
@@ -2148,6 +2139,7 @@
 
                 try {
                     const revalidate = shouldRevalidateCachedPage(entry, lastPage, threadInfo);
+                    setProgress(`Scanning page ${pageNumber} · ${completed}/${queue.length} complete`, completed, queue.length);
                     if (mode === "uncached" && !revalidate) {
                         reused += 1;
                         return;
@@ -2161,27 +2153,31 @@
                     } else {
                         let pageDocument;
                         let signature = "";
+                        let effectiveUrl = entry.url;
                         if (isCurrentDocumentUrl(entry.url, threadInfo)) {
                             pageDocument = document;
                             signature = fingerprintThreadPage(pageDocument);
                         } else {
                             const fetched = await fetchThreadDocument(entry.url, signal, entry.pageNumber);
                             pageDocument = fetched.document;
+                            effectiveUrl = fetched.url || entry.url;
                             signature = fingerprintThreadPage(pageDocument);
                         }
 
                         state.lastKnownPage = Math.max(state.lastKnownPage, entry.pageNumber);
-                        extendQueue(pageDocument, entry.url);
+                        extendQueue(pageDocument, effectiveUrl);
                         const signatureMatches = Boolean(entry.cacheRecord?.signature && signature && entry.cacheRecord.signature === signature);
                         if (signatureMatches) {
                             const cachedItems = entry.cacheRecord.items.map(item => ({ ...item, el: null }));
                             pendingMedia.push(...cachedItems);
+                            flushPendingMedia();
                             reused += 1;
                             // Refresh the TTL of a verified unchanged page without rescanning its DOM.
                             await savePageScanCache(entry.pageNumber, entry.url, pageDocument, cachedItems, signature);
                         } else {
                             const pageItems = scanMedia(pageDocument, entry.pageNumber).map(item => ({...item, el: null}));
                             pendingMedia.push(...pageItems);
+                            flushPendingMedia();
                             if (entry.cacheRecord) {
                                 changed += 1;
                                 addDebugLog("info", "Changed thread page detected; media rescanned.", { pageNumber: entry.pageNumber, previousSignature: entry.cacheRecord.signature, signature });
@@ -2193,10 +2189,7 @@
                     }
 
                     state.scanPageFailures.delete(entry.pageNumber);
-                    pagesSinceFlush += 1;
-                    if (pagesSinceFlush >= config.scanBatchPages) {
-                        flushPendingMedia();
-                    }
+                    flushPendingMedia();
                 } catch (error) {
                     if (error?.name === "AbortError" || signal.aborted) return;
                     failed += 1;
@@ -2214,6 +2207,7 @@
                     });
                     addDebugLog("warn", "Thread page scan failed after retries.", { pageNumber: entry.pageNumber, url: entry.url, cachedFallback: usedCachedFallback, error: stringifyDebugValue(error) });
                 } finally {
+                    flushPendingMedia();
                     completed += 1;
                     const message = `Scanning pages: ${completed}/${queue.length} · ${reused} cached · ${changed} changed · ${failed} failed · ${state.mediaById.size + pendingMedia.length} candidates`;
                     setProgress(message, completed, queue.length);

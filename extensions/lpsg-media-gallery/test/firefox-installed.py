@@ -44,14 +44,23 @@ PNG = fixture_png()
 
 
 def fixture_body(path: str) -> tuple[int, str, bytes]:
-    pages = {THREAD: (range(3), 'page-2'), THREAD+'page-2': (range(3,4), 'page-3'), THREAD+'page-3': (range(4,5), '')}
+    pages = {THREAD: (range(3), 'page-2'), THREAD+'page-2': (range(3,4), './?page=3'), THREAD+'?page=3': (range(4,5), '')}
     if path in pages:
         indices, next_page = pages[path]
         images = ''.join(f'<a class="bbImageWrapper" href="/attachments/fixture-{i}.png"><img class="bbImage" width="240" height="180" src="/attachments/fixture-{i}.png"></a>' for i in indices)
-        nav = f'<nav class="pageNav"><a href="{next_page}">Next</a></nav>' if next_page else ''
-        poster = ('<div class="video-easter-egg-poster" data-video-url="/video/fixture.mp4"><img src="/attachments/posters/fixture.png"></div>' if path == THREAD else '')
+        nav = f'<nav class="pageNavSimple"><a rel="next" href="{next_page}">Next</a></nav>' if next_page else ''
+        poster = ''
+        if path == THREAD:
+            # Three independent video owners in one shared post wrapper. The
+            # third really shares a default poster with the first; its ID must
+            # still be derived from its video source, not its poster.
+            poster = '<div class="bbWrapper">' + ''.join(
+                f'<div class="video-easter-egg-poster" data-video-url="/video/{name}.mp4">'
+                f'<img src="/attachments/posters/{thumb}.png"></div>'
+                for name, thumb in [('fixture','fixture'), ('second','second'), ('third','fixture')]
+            ) + '<a href="/video/linked.mp4">Independent linked video</a></div>'
         return 200, 'text/html; charset=utf-8', ('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Synthetic gallery thread</title>'+nav+'<article class="message message--post" data-content="post-456">'+images+poster+'</article>').encode()
-    if path in {f'/attachments/fixture-{i}.png' for i in range(5)} | {'/attachments/posters/fixture.png'}:
+    if path in {f'/attachments/fixture-{i}.png' for i in range(5)} | {'/attachments/posters/fixture.png', '/attachments/posters/second.png'}:
         return 200, 'image/png', PNG
     return 404, 'text/plain', b'fixture path unavailable'
 
@@ -237,7 +246,7 @@ def main():
                 driver.switch(gallery)
                 wait(lambda:driver.execute('return location.protocol==="moz-extension:" && !!document.querySelector("#pg-container.pg-visible")'),'native extension-owned gallery loads')
                 try:
-                    wait(lambda:driver.execute('return document.querySelector("#pg-count-all")?.textContent==="6"'),'real message transport discovers page 3 from page 2 and includes in-page video')
+                    wait(lambda:driver.execute('return document.querySelector("#pg-count-all")?.textContent==="9"'),'real message transport discovers query-style page 3 from page 2 and includes four independent videos')
                 except AssertionError:
                     print('GALLERY DIAGNOSTICS', json.dumps(driver.execute("""
                         return {visibility: document.visibilityState, fields: Object.fromEntries(
@@ -246,6 +255,18 @@ def main():
                     """)), flush=True)
                     raise
                 wait(lambda:driver.execute('return !!document.querySelector("#pg-grid .pg-item[data-media-id]")'),'gallery renders cards')
+                wait(lambda:driver.execute("""
+                    const cards = [...document.querySelectorAll('#pg-grid .pg-item[data-type="video"]')];
+                    const actual = Object.fromEntries(cards.map(card => [
+                        new URL(card.querySelector('.pg-card-quick-actions a').href).pathname,
+                        card.querySelector('.pg-video-poster')?.dataset.src || ''
+                    ]));
+                    return cards.length === 4 &&
+                        actual['/video/fixture.mp4']?.endsWith('/attachments/posters/fixture.png') &&
+                        actual['/video/second.mp4']?.endsWith('/attachments/posters/second.png') &&
+                        actual['/video/third.mp4']?.endsWith('/attachments/posters/fixture.png') &&
+                        actual['/video/linked.mp4'] === '';
+                """), 'independent video cards retain the correct source and attributed poster')
                 driver.execute('document.querySelector("#pg-grid .pg-item[data-type=image]").click()')
                 wait(lambda:driver.execute('return document.querySelector("#pg-lightbox")?.classList.contains("active") && !!document.querySelector("#pg-lb-stage img")'),'real installed lightbox opens')
                 driver.execute('document.getElementById("pg-grid-view").click()')
