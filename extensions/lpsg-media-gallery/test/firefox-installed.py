@@ -8,7 +8,6 @@ Firefox's normal signature verification remains enabled.
 """
 from __future__ import annotations
 import argparse
-import base64
 from contextlib import contextmanager
 import http.server
 import importlib.util
@@ -18,6 +17,7 @@ import shutil
 import socket
 import socketserver
 import ssl
+import struct
 import subprocess
 import sys
 import tempfile
@@ -25,11 +25,22 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = 'https://www.lpsg.com'
 THREAD = '/threads/synthetic-fixture.123/'
-PNG = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a8V4AAAAASUVORK5CYII=')
+# The production scanner deliberately ignores tiny tracking-like images.
+# Generate actual 240x180 pixels, not a 1x1 PNG with large HTML attributes.
+def fixture_png(width=240, height=180):
+    def chunk(kind, payload):
+        return struct.pack('>I', len(payload)) + kind + payload + struct.pack('>I', zlib.crc32(kind + payload))
+    header = struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0)
+    rows = (b'\x00' + b'\x48\x80\xc0' * width) * height
+    return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', header) + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b'')
+
+
+PNG = fixture_png()
 
 
 def fixture_body(path: str) -> tuple[int, str, bytes]:
@@ -53,6 +64,7 @@ class FixtureResponse(http.server.BaseHTTPRequestHandler):
 
     def reply(self, *, head=False):
         status, mime, data = fixture_body(self.path)
+        print(f"FIXTURE {self.command} {self.path} -> {status}", flush=True)
         self.send_response(status)
         self.send_header('Content-Type', mime)
         self.send_header('Content-Length', str(len(data)))
@@ -224,7 +236,15 @@ def main():
                 gallery=wait(lambda:next((h for h in driver.call('GET','/window/handles') if h!=source),None),'native background opens separate tab')
                 driver.switch(gallery)
                 wait(lambda:driver.execute('return location.protocol==="moz-extension:" && !!document.querySelector("#pg-container.pg-visible")'),'native extension-owned gallery loads')
-                wait(lambda:driver.execute('return document.querySelector("#pg-count-all")?.textContent==="6"'),'real message transport discovers page 3 from page 2 and includes in-page video')
+                try:
+                    wait(lambda:driver.execute('return document.querySelector("#pg-count-all")?.textContent==="6"'),'real message transport discovers page 3 from page 2 and includes in-page video')
+                except AssertionError:
+                    print('GALLERY DIAGNOSTICS', json.dumps(driver.execute("""
+                        return {visibility: document.visibilityState, fields: Object.fromEntries(
+                            ['pg-count-all','pg-count-image','pg-count-video','pg-source-state','pg-progress-text']
+                                .map(id => [id, document.getElementById(id)?.textContent]))};
+                    """)), flush=True)
+                    raise
                 wait(lambda:driver.execute('return !!document.querySelector("#pg-grid .pg-item[data-media-id]")'),'gallery renders cards')
                 driver.execute('document.querySelector("#pg-grid .pg-item[data-type=image]").click()')
                 wait(lambda:driver.execute('return document.querySelector("#pg-lightbox")?.classList.contains("active") && !!document.querySelector("#pg-lb-stage img")'),'real installed lightbox opens')

@@ -3,6 +3,7 @@ import http.client
 import importlib.util
 from pathlib import Path
 import ssl
+import struct
 import unittest
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -30,6 +31,10 @@ class FirefoxFixtureTest(unittest.TestCase):
             with self.assertRaisesRegex(OSError,'403'):
                 conn.connect()
             conn.close()
+
+    def test_fixture_images_exceed_scanner_minimum_dimensions(self):
+        self.assertEqual(fixture.PNG[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(struct.unpack(">II", fixture.PNG[16:24]), (240, 180))
 
     def test_arbitrary_paths_never_fetch_remote(self):
         for path in ('/login','/attachments/nonexistent.png','https://example.com/'):
