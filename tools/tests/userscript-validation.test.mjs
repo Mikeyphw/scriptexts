@@ -13,7 +13,7 @@ const repoCheck = await readFile(join(root, "tools/check-repo.mjs"), "utf8");
 const manifest = JSON.parse(await readFile(join(root, "repo-manifest.json"), "utf8"));
 
 test("root check delegates to the aggregate userscript validation gate", () => {
-  assert.equal(packageJson.scripts.check, "npm run check:userscripts");
+  assert.equal(packageJson.scripts.check, "npm run check:userscripts && npm run seal:lpsg");
   assert.equal(packageJson.scripts["check:userscripts"], "node tools/check-userscripts.mjs");
   assert.equal(packageJson.scripts["check:repo:static"], "node tools/check-repo.mjs");
   for (const id of [
@@ -21,14 +21,13 @@ test("root check delegates to the aggregate userscript validation gate", () => {
     "manga-reader-modernizer",
     "myreadingmanga-reimagined",
     "sims-cc-download-basket",
-    "lpsg-media-gallery-unlocker",
   ]) assert.match(checker, new RegExp(id));
   assert.match(checker, /tools\/check-repo\.mjs/);
 });
 
 test("aggregate build still includes every supported userscript builder", () => {
   const build = packageJson.scripts["build:userscripts"] || "";
-  for (const script of ["build:content-sites", "build:manga", "build:mrm-reimagined", "build:sims", "build:lpsg"]) {
+  for (const script of ["build:content-sites", "build:manga", "build:mrm-reimagined", "build:sims"]) {
     assert.match(build, new RegExp(script.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   }
 });
@@ -58,5 +57,8 @@ test("Reimagined is documented as the canonical MyReadingManga implementation", 
 
 test("LPSG fragments are validated through their deterministic builder, not parsed as standalone programs", () => {
   assert.match(repoCheck, /\.part\.js/);
-  assert.match(checker, /lpsg-media-gallery-unlocker/);
+  assert.doesNotMatch(checker, /lpsg-media-gallery-unlocker/);
+  assert.match(packageJson.scripts["build:extensions"], /build:extension:lpsg/);
+  assert.equal(manifest.projects.filter(p => p.path.includes("lpsg")).length, 1);
+  assert.equal(manifest.projects.find(p=>p.path.includes("lpsg")).type,"firefox-extension");
 });

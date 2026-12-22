@@ -15,7 +15,6 @@ const meta = p => { const t=readFileSync(p,'utf8'); const block=t.match(/\/\/ ==
 
 run('aggregate userscript validation','npm',['run','check:userscripts']);
 run('deterministic userscript build','npm',['run','build:userscripts']);
-run('LPSG release seal','npm',['run','seal:lpsg']);
 run('Sims release seal','npm',['run','seal:sims']);
 run('Manga reader release seal','npm',['--prefix','userscripts/builders/manga-reader-modernizer','run','seal']);
 run('Poast release seal','npm',['run','seal:poast']);
@@ -29,6 +28,8 @@ const retired = [
  'userscripts/builders/manga-reader-modernizer/dist/myreadingmanga-modern-reader.meta.js'
 ];
 add('legacy MyReadingManga remains retired', retired.every(p=>!existsSync(join(root,p))), retired.filter(p=>existsSync(join(root,p))).join(', '));
+const retiredLpsg=['userscripts/builders/lpsg-media-gallery-unlocker','userscripts/standalone/lpsg-media-gallery-unlocker','userscripts/builders/media-gallery/sites/lpsg.json'];
+add('LPSG remains extension-only',retiredLpsg.every(p=>!existsSync(join(root,p))),retiredLpsg.filter(p=>existsSync(join(root,p))).join(', '));
 
 const outputs = walk(join(root,'userscripts')).filter(p=>p.endsWith('.user.js') && (p.includes('/dist/') || p.includes('/standalone/')));
 const records = outputs.map(p=>({path:relative(root,p),...meta(p)}));

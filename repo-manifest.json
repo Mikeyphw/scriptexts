@@ -154,14 +154,16 @@
       }
     },
     {
-      "path": "userscripts/standalone/lpsg-media-gallery-unlocker",
-      "type": "standalone-userscript",
-      "version": "6.7.5-optimized",
-      "source_model": "direct-single-file",
-      "canonical_source": "lpsg-media-gallery-unlocker.user.js",
+      "path": "extensions/lpsg-media-gallery",
+      "type": "firefox-extension",
+      "version": "7.0.0",
+      "source_model": "editable-source-with-reproducible-package",
+      "canonical_source": "src/",
+      "builder": "build.py",
+      "firefox_extension_id": "lpsg-media-gallery@mikeyphw.scriptexts",
       "install_artifacts": [
-        "lpsg-media-gallery-unlocker.user.js",
-        "lpsg-media-gallery-unlocker.meta.js"
+        "dist/lpsg-media-gallery-7.0.0.xpi",
+        "dist/SHA256SUMS"
       ]
     },
     {

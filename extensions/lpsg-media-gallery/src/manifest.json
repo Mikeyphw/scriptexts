@@ -1,0 +1,54 @@
+{
+  "manifest_version": 2,
+  "name": "LPSG Media Gallery",
+  "version": "7.0.0",
+  "description": "Mobile-first gallery and local media management for LPSG pages.",
+  "permissions": [
+    "https://www.lpsg.com/*",
+    "storage",
+    "downloads"
+  ],
+  "background": {
+    "scripts": [
+      "scripts/protocol-v2.js",
+      "scripts/gallery-bridge.js",
+      "scripts/storage.js",
+      "scripts/download-queue.js",
+      "background.js"
+    ],
+    "persistent": false
+  },
+  "browser_action": {
+    "default_title": "Open LPSG gallery"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.lpsg.com/*"
+      ],
+      "js": [
+        "scripts/protocol-v2.js",
+        "scripts/gallery-bridge.js",
+        "scripts/storage.js",
+        "content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "lpsg-media-gallery@mikeyphw.scriptexts",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
+    },
+    "gecko_android": {
+      "strict_min_version": "142.0"
+    }
+  },
+  "content_security_policy": "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+}
