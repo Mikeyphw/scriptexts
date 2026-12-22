@@ -7,7 +7,7 @@ import os, zipfile
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-with zipfile.ZipFile(ROOT / 'dist/lpsg-media-gallery-7.0.1.xpi') as archive:
+with zipfile.ZipFile(ROOT / 'dist/lpsg-media-gallery-7.0.2.xpi') as archive:
     script = archive.read('content.js').decode()
 marker = '// No website-owned overlay or userscript runtime fallback in production.'
 assert script.count(marker) == 1

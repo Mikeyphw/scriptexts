@@ -35,7 +35,7 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/lpsg-qa" && "$RUNNER_TEMP/lpsg-qa/bin/python" -m pip install --disable-pip-version-check -r extensions/lpsg-media-gallery/test/requirements-hosted.txt && echo "$RUNNER_TEMP/lpsg-qa/bin" >> "$GITHUB_PATH"
       - name: Exact unsigned XPI identity
-        run: python3 extensions/lpsg-media-gallery/release-evidence.py --commit "$EXPECTED_COMMIT" --unsigned extensions/lpsg-media-gallery/dist/lpsg-media-gallery-7.0.1.xpi
+        run: python3 extensions/lpsg-media-gallery/release-evidence.py --commit "$EXPECTED_COMMIT" --unsigned extensions/lpsg-media-gallery/dist/lpsg-media-gallery-7.0.2.xpi
       - name: Inherited mobile and packaged transport behavior
         run: |
           LPSG_CHROMIUM="$(command -v google-chrome)" && test -x "$LPSG_CHROMIUM" && export LPSG_CHROMIUM && "$LPSG_CHROMIUM" --version &&
@@ -51,15 +51,17 @@ jobs:
           python3 extensions/lpsg-media-gallery/test/zip-streaming-browser.py
       - name: Installed Firefox with real extension APIs (synthetic HTTPS only)
         run: |
-          firefox --version && geckodriver --version && python3 extensions/lpsg-media-gallery/test/firefox-installed.py --xpi extensions/lpsg-media-gallery/dist/lpsg-media-gallery-7.0.1.xpi
+          firefox --version && geckodriver --version && python3 extensions/lpsg-media-gallery/test/firefox-installed.py --xpi extensions/lpsg-media-gallery/dist/lpsg-media-gallery-7.0.2.xpi
+      - name: Installed Firefox Android scheduling profile (desktop Gecko, synthetic HTTPS only)
+        run: python3 extensions/lpsg-media-gallery/test/firefox-installed.py --android-profile --xpi extensions/lpsg-media-gallery/dist/lpsg-media-gallery-7.0.2.xpi
       - name: Verify unchanged source and exact package after browser tests
-        run: python3 extensions/lpsg-media-gallery/release-evidence.py --commit "$EXPECTED_COMMIT" --unsigned extensions/lpsg-media-gallery/dist/lpsg-media-gallery-7.0.1.xpi
+        run: python3 extensions/lpsg-media-gallery/release-evidence.py --commit "$EXPECTED_COMMIT" --unsigned extensions/lpsg-media-gallery/dist/lpsg-media-gallery-7.0.2.xpi
       - name: Upload qualified unsigned XPI and checksum
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: lpsg-media-gallery-7.0.1-unsigned-${{ env.EXPECTED_COMMIT }}
+          name: lpsg-media-gallery-7.0.2-unsigned-${{ env.EXPECTED_COMMIT }}
           path: |
-            extensions/lpsg-media-gallery/dist/lpsg-media-gallery-7.0.1.xpi
+            extensions/lpsg-media-gallery/dist/lpsg-media-gallery-7.0.2.xpi
             extensions/lpsg-media-gallery/dist/SHA256SUMS
           if-no-files-found: error
           retention-days: 14

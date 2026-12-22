@@ -171,6 +171,8 @@
     let sourceLeaseTimer = 0;
     let sourceProgress = {message: "", current: 0, total: 0};
     let galleryRevision = -1;
+    let galleryForegroundRunning = false;
+    let galleryForegroundResult = null;
     let galleryRefreshPromise = null;
     let gallerySourceConnected = false;
     let galleryPollTimer = 0;
@@ -227,7 +229,9 @@
         if (!sourceDocumentStillBound() || (!optional && token !== sourceToken) || (token && token !== sourceToken)) throw new Error("source-document-changed");
     }
     function sourceDescriptor() {
-        return {token: sourceToken, url: sourceDocumentUrl, private: Boolean(browser.extension?.inIncognitoContext), title: String(document.title || "").slice(0, 300), lastPage: state.lastKnownPage || 1};
+        const info = getThreadInfo();
+        const pageUrls = info ? discoverThreadPageUrls(document, info) : [];
+        return {token: sourceToken, url: sourceDocumentUrl, private: Boolean(browser.extension?.inIncognitoContext), title: String(document.title || "").slice(0, 300), lastPage: state.lastKnownPage || 1, pageUrls};
     }
     async function requestExtensionGallery() {
         try {
@@ -381,7 +385,7 @@
         gallerySourceStatus("Original page unavailable or changed. Existing items remain visible; reopen Gallery from the current website page to scan again.");
     }
     async function galleryRefresh() {
-        if (galleryClosing) return;
+        if (galleryClosing || galleryForegroundRunning) return;
         if (galleryRefreshPromise) return galleryRefreshPromise;
         galleryRefreshPromise = (async () => {
             let offset = 0, revision = galleryRevision, restarted = false, changed = !gallerySourceConnected;
@@ -399,7 +403,7 @@
                 if (result.items.length) addMediaItems(result.items.map(LPSG_BRIDGE.item).filter(Boolean));
                 gallerySourceConnected = true;
                 state.lastKnownPage = result.lastPage || 1;
-                state.scanStarted = result.scanStarted === true;
+                state.scanStarted = result.scanStarted === true || Boolean(galleryForegroundResult && !galleryForegroundResult.stopped);
                 state.scanRunning = result.scanning === true;
                 status = result;
                 offset = result.next;
@@ -423,14 +427,34 @@
                     else clearProgress();
                 }
                 const stopped = !state.scanRunning && /^Scan (stopped|cancelled)/.test(progress.message || "");
-                gallerySourceStatus(status.failed ? `${status.failed} page(s) could not be scanned. Retry from Scan all.` : stopped ? progress.message : "");
+                gallerySourceStatus(galleryForegroundResult?.failed ? `${galleryForegroundResult.failed} page(s) could not be scanned in this gallery. Retry Scan all; see Diagnostics.` : status.failed ? `${status.failed} page(s) could not be scanned. Retry from Scan all.` : stopped ? progress.message : "");
             }
             galleryIdlePolls = changed || state.scanRunning ? 0 : Math.min(4, galleryIdlePolls + 1);
         })().catch(gallerySourceUnavailable).finally(() => { galleryRefreshPromise = null; });
         return galleryRefreshPromise;
     }
     async function galleryRequestScan(mode) {
-        if (galleryClosing || state.zipRunning) return;
+        if (galleryClosing || state.zipRunning || galleryForegroundRunning) return;
+        // Iceraven/Firefox Android may freeze hidden website tabs. The active
+        // gallery already holds a verified source binding and uses ordinary
+        // authenticated HTTPS requests to that same thread with existing host permission.
+        if (isAndroid && mode !== "current" && isThreadPage()) {
+            if (galleryRefreshPromise) await galleryRefreshPromise;
+            if (galleryClosing || galleryForegroundRunning || state.scanRunning) return;
+            galleryForegroundRunning = true;
+            galleryForegroundResult = null;
+            clearTimeout(galleryPollTimer);
+            gallerySourceStatus("");
+            try {
+                await scanAllThreadPages(mode, true);
+                if (galleryForegroundResult?.failed) gallerySourceStatus(`${galleryForegroundResult.failed} page(s) could not be scanned in this gallery. Retry Scan all; see Diagnostics.`);
+            } finally {
+                galleryForegroundRunning = false;
+                galleryIdlePolls = 0;
+                scheduleGalleryPoll();
+            }
+            return;
+        }
         try {
             const result = await galleryContext.call("LPSG_GALLERY_SCAN", {mode});
             if (result?.accepted !== true) throw new Error("scan-unavailable");
@@ -442,9 +466,9 @@
     }
     function scheduleGalleryPoll() {
         clearTimeout(galleryPollTimer);
-        if (galleryClosing || document.visibilityState === "hidden") return;
+        if (galleryClosing || galleryForegroundRunning || document.visibilityState === "hidden") return;
         galleryPollTimer = setTimeout(async () => {
-            if (galleryClosing || document.visibilityState === "hidden") return;
+            if (galleryClosing || galleryForegroundRunning || document.visibilityState === "hidden") return;
             await galleryRefresh(); scheduleGalleryPoll();
         }, galleryPollDelay(state.scanRunning, galleryIdlePolls, galleryConstrainedPolling()));
     }
@@ -453,7 +477,8 @@
         galleryClosing = true;
         clearTimeout(galleryPollTimer);
         try {
-            if (state.scanRunning) await galleryContext.call("LPSG_GALLERY_CANCEL").catch(() => {});
+            if (state.scanAbortController) state.scanAbortController.abort();
+            else if (state.scanRunning) await galleryContext.call("LPSG_GALLERY_CANCEL").catch(() => {});
             if (preferences.flush && !(await preferences.flush()) && !confirm("Some settings or recovery data could not be saved. Close anyway?")) {
                 galleryClosing = false; scheduleGalleryPoll(); return;
             }
@@ -474,7 +499,7 @@
                 void galleryRefresh().finally(scheduleGalleryPoll);
             } else clearTimeout(galleryPollTimer);
         });
-        window.addEventListener("pagehide", () => { galleryClosing = true; clearTimeout(galleryPollTimer); state.zipAbortController?.abort(); mobileReleaseZipPartLinks(); }, {passive: true});
+        window.addEventListener("pagehide", () => { galleryClosing = true; clearTimeout(galleryPollTimer); state.scanAbortController?.abort(); state.zipAbortController?.abort(); mobileReleaseZipPartLinks(); }, {passive: true});
         window.addEventListener("pageshow", event => { if (event.persisted) { galleryClosing = false; void galleryRefresh().finally(scheduleGalleryPoll); } }, {passive: true});
         await openGallery();
         if (storageError) reportStorageError(storageError);

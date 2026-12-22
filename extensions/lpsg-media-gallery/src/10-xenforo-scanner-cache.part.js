@@ -141,6 +141,18 @@
             advertised.get(index + 1) || buildThreadPageUrl(threadInfo, index + 1));
     }
 
+    function foregroundThreadPageUrls(threadInfo, urls, lastKnownPage, advertised) {
+        let upper = Math.min(config.maxPages, Math.max(1, threadInfo.currentPage, Number(lastKnownPage) || 1));
+        for (const value of Array.isArray(urls) ? urls.slice(0, config.maxPages) : []) {
+            if (!isSameThreadUrl(value, threadInfo)) continue;
+            const n = getPageNumberFromUrl(value);
+            if (!Number.isSafeInteger(n) || n < 1 || n > config.maxPages) continue;
+            advertised.set(n, normalizeUrl(value));
+            upper = Math.max(upper, n);
+        }
+        return Array.from({length:upper}, (_, i) => advertised.get(i + 1) || buildThreadPageUrl(threadInfo, i + 1));
+    }
+
     function isCurrentDocumentUrl(url, threadInfo) {
         return isSameThreadUrl(url, threadInfo) && getPageNumberFromUrl(url) === threadInfo.currentPage;
     }
@@ -343,7 +355,7 @@
     function buildVideoCandidatesFromPoster(imageUrl) {
         const normalizedImageUrl = normalizeUrl(imageUrl);
 
-        if (!normalizedImageUrl) {
+        if (!normalizedImageUrl || !isVideoPosterUrl(normalizedImageUrl)) {
             return [];
         }
 
@@ -358,6 +370,38 @@
             .filter(isVideoCandidateUrl);
     }
 
+    function videoVariantKey(url) {
+        try {
+            const value = new URL(normalizeUrl(url));
+            return value.origin + value.pathname.replace(/\.(mp4|m4v|mov)$/i, "");
+        } catch { return ""; }
+    }
+
+    function videoPosterMatchesSource(poster, sources) {
+        const keys = new Set((sources || []).map(videoVariantKey).filter(Boolean));
+        return buildVideoCandidatesFromPoster(poster).some(url => keys.has(videoVariantKey(url)));
+    }
+
+    function readVideoPoster(element, image, sources = []) {
+        // XenForo lazy placeholders can be an actual frame from another video.
+        // Never let currentSrc beat the declared lazy image/poster attribute.
+        const attr = (node, name) => node?.getAttribute?.(name);
+        const candidates = [
+            [attr(image,"data-src"), 3], [attr(image,"data-lazy-src"), 3],
+            [attr(image,"data-original"), 3], [attr(image,"data-url"), 3],
+            [attr(element,"data-poster"), 3], [attr(element,"data-poster-url"), 3],
+            [attr(element,"poster"), 2], [attr(image,"src"), 2], [image?.currentSrc, 1],
+        ];
+        let best = {poster:"", posterRank:0};
+        for (const [raw, rank] of candidates) {
+            const poster = normalizeUrl(raw);
+            if (!poster || !/^https?:\/\//i.test(poster)) continue;
+            const confidence = videoPosterMatchesSource(poster, sources) ? 4 : rank;
+            if (confidence > best.posterRank) best = {poster, posterRank:confidence};
+        }
+        return best;
+    }
+
     function getPostRootForElement(element) {
         return element?.closest?.("article.message, .message, .message--post, [data-lb-id^='post-'], [id^='js-post-'], [id^='post-']") || null;
     }
@@ -367,7 +411,7 @@
             return "";
         }
 
-        const lbId = postRoot.getAttribute("data-lb-id") || "";
+        const lbId = postRoot.getAttribute("data-lb-id") || postRoot.getAttribute("data-content") || "";
         const id = postRoot.id || "";
 
         return (
@@ -548,7 +592,9 @@
                 path.match(/\/lsvideo\/videos\/([^/?#]+?)(?:\.(?:mp4|m4v|mov))?$/i);
 
             if (match?.[1]) {
-                return match[1].replace(/\.(?:mp4|m4v|mov)$/i, "").toLowerCase();
+                const stem = match[1].replace(/\.(?:mp4|m4v|mov)$/i, "");
+                // Only a strong asset identifier is safe to dedupe across directories.
+                if (/^(?:[a-f0-9]{24,}|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/i.test(stem)) return stem.toLowerCase();
             }
         }
 
@@ -603,8 +649,9 @@
                         changed = true;
                     }
                 }
-                if (item.poster && !existingItem.poster) {
+                if (item.poster && (!existingItem.poster || (item.poster !== existingItem.poster && (Number(item.posterRank) || 0) >= (Number(existingItem.posterRank) || 0)))) {
                     existingItem.poster = item.poster;
+                    existingItem.posterRank = Number(item.posterRank) || 0;
                     changed = true;
                 }
                 if (item.thumb && !existingItem.thumb) {
@@ -619,7 +666,7 @@
                     existingItem.postId = item.postId;
                     changed = true;
                 }
-                if (Number.isFinite(Number(item.likeCount)) && Number(item.likeCount) !== Number(existingItem.likeCount)) {
+                if (item.likeCount != null && Number.isFinite(Number(item.likeCount)) && (existingItem.likeCount == null || Number(item.likeCount) !== Number(existingItem.likeCount))) {
                     existingItem.likeCount = Number(item.likeCount);
                     existingItem.likeCountReliable = Boolean(item.likeCountReliable);
                     changed = true;
@@ -691,15 +738,13 @@
             }
 
             const img = poster.querySelector("img");
-            const imageUrl = normalizeUrl(img?.currentSrc || img?.getAttribute("src") || img?.dataset?.src);
-
-            if (!imageUrl) {
-                return;
-            }
-
             const unlockedSources = getVideoUrlsNearElement(poster);
+            const preview = readVideoPoster(poster, img, unlockedSources);
+            const imageUrl = preview.poster;
             const guessedSources = buildVideoCandidatesFromPoster(imageUrl);
-            const sources = unlockedSources.length ? unlockedSources : guessedSources;
+            const sources = unlockedSources.length
+                ? getUniqueVideoUrls([...unlockedSources, ...guessedSources.filter(url => unlockedSources.some(src => videoVariantKey(src) === videoVariantKey(url)))])
+                : guessedSources;
 
             if (sources.length === 0) {
                 return;
@@ -707,7 +752,7 @@
 
             if (!live) {
                 hydratedVideos.push({
-                    type: "video", el: null, src: sources[0], sources, poster: imageUrl,
+                    type: "video", el: null, src: sources[0], sources, ...preview,
                     width: 300, height: 169, pageNumber,
                     postUrl: getPostUrlForElement(poster), ...getPostEngagementForElement(poster),
                 });
@@ -726,7 +771,8 @@
             video.controls = true;
             video.playsInline = true;
             video.preload = isMobileProfile ? "none" : "metadata";
-            video.poster = imageUrl;
+            if (imageUrl) video.poster = imageUrl;
+            video.dataset.pgPosterRank = String(preview.posterRank);
             video.volume = config.volume;
             video.style.cssText = "max-width:100%; width:auto; max-height:80vh; display:block; margin:0 auto;";
 
@@ -748,7 +794,7 @@
                 el: video,
                 src: sources[0],
                 sources,
-                poster: imageUrl,
+                ...preview,
                 width: 300,
                 height: 169,
                 pageNumber,
@@ -832,12 +878,14 @@
                     return null;
                 }
 
+                const preview = readVideoPoster(video, null, sources);
                 return {
                     type: "video",
                     el: video,
                     src: sources[0],
                     sources,
-                    poster: normalizeUrl(video.getAttribute("data-poster") || video.getAttribute("poster") || video.poster),
+                    ...preview,
+                    posterRank: Math.max(Number(video.dataset.pgPosterRank) || 0, preview.posterRank),
                     width: video.videoWidth || 300,
                     height: video.videoHeight || 169,
                     pageNumber,
@@ -1004,7 +1052,7 @@
     }
 
     function getWorkingUrlCacheKey(item) {
-        return `pg_working_url:${getThreadCacheId()}:v2:${item.id}`;
+        return `pg_working_url:${getThreadCacheId()}:v3:${item.id}`;
     }
 
     function loadCachedWorkingUrl(item) {
@@ -1028,7 +1076,7 @@
     }
 
     function getDurationCacheKey(item) {
-        return `pg_video_duration:${getThreadCacheId()}:v2:${item.id || hashString(item.src || "")}`;
+        return `pg_video_duration:${getThreadCacheId()}:v3:${item.id || hashString(item.src || "")}`;
     }
 
     function loadCachedVideoDuration(item) {
@@ -1602,6 +1650,7 @@
             src: item.src,
             sources: item.sources || [],
             poster: item.poster || "",
+            posterRank: Number(item.posterRank) || 0,
             thumb: item.thumb || "",
             width: item.width || 0,
             height: item.height || 0,
@@ -1610,7 +1659,7 @@
             workingUrl: item.workingUrl || loadCachedWorkingUrl(item) || "",
             size: item.size || 0,
             postId: item.postId || "",
-            likeCount: Number.isFinite(Number(item.likeCount)) ? Number(item.likeCount) : null,
+            likeCount: item.likeCount != null && Number.isFinite(Number(item.likeCount)) ? Number(item.likeCount) : null,
             likeCountReliable: Boolean(item.likeCountReliable),
             durationSeconds: Number.isFinite(Number(item.durationSeconds)) ? Number(item.durationSeconds) : null,
             orderIndex: Number.isFinite(Number(item.orderIndex)) ? Number(item.orderIndex) : 0,
@@ -1626,7 +1675,7 @@
                 key: `meta:${getThreadCacheId()}:media`,
                 threadId: getThreadCacheId(),
                 kind: "mediaMeta",
-                scannerRevision: 2,
+                scannerRevision: 3,
                 size: JSON.stringify(items).length,
                 items,
                 createdAt: now,
@@ -1666,7 +1715,7 @@
         try {
             const record = await getCacheRecord(`meta:${getThreadCacheId()}:media`);
 
-            if (record?.scannerRevision !== 2 || !record?.items?.length) {
+            if (record?.scannerRevision !== 3 || !record?.items?.length) {
                 return 0;
             }
 
@@ -1938,9 +1987,10 @@
             if (signal?.aborted) relayAbort();
             const deadline = setTimeout(() => attemptController.abort(), 30000);
             try {
+                addDebugLog("info", "Requesting thread page.", {pageNumber, attempt, foreground: Boolean(galleryContext)});
                 const response = await fetch(url, {
                     credentials: "include",
-                    cache: attempt === 1 ? "default" : "no-cache",
+                    cache: "no-cache",
                     signal: attemptController.signal,
                 });
 
@@ -1948,9 +1998,19 @@
                     if (response.url && (!isSameThreadUrl(response.url, getThreadInfo()) || getPageNumberFromUrl(response.url) !== pageNumber)) {
                         throw new Error("Unexpected thread page redirect.");
                     }
+                    addDebugLog("info", "Thread page headers received.", {pageNumber, attempt, status: response.status});
                     const html = await response.text();
+                    // Template content is inert: do not start image, iframe or
+                    // player requests when parsing a fetched thread page.
+                    const template = document.createElement("template");
+                    template.innerHTML = html;
+                    const parsed = template.content;
+                    if (!parsed.querySelector("article.message, .message--post, [data-lb-id^='post-'], [id^='js-post-']")) {
+                        throw new Error("No thread posts in response (login, challenge or unavailable page).");
+                    }
+                    addDebugLog("info", "Thread page parsed.", {pageNumber, attempt, characters: html.length});
                     return {
-                        document: new DOMParser().parseFromString(html, "text/html"),
+                        document: parsed,
                         attempts: attempt,
                         url: response.url || url,
                     };
@@ -1999,7 +2059,7 @@
     }
 
     function fingerprintThreadPage(pageDocument) {
-        const root = pageDocument?.querySelector?.(".p-body-pageContent, .block--messages, main") || pageDocument?.body;
+        const root = pageDocument?.querySelector?.(".p-body-pageContent, .block--messages, main") || pageDocument?.body || pageDocument;
         if (!root) {
             return "";
         }
@@ -2034,7 +2094,7 @@
     async function loadPageScanCache(pageNumber) {
         try {
             const record = await withScanCacheDeadline(() => getCacheRecord(getPageScanCacheKey(pageNumber)));
-            if (!record || record.kind !== "pageScan" || record.scannerRevision !== 2 || !Array.isArray(record.items)) {
+            if (!record || record.kind !== "pageScan" || record.scannerRevision !== 3 || !Array.isArray(record.items)) {
                 return null;
             }
             return { ...record, stale: Boolean(record.expiresAt && record.expiresAt < Date.now()) };
@@ -2052,7 +2112,7 @@
                 key: getPageScanCacheKey(pageNumber),
                 threadId: getThreadCacheId(),
                 kind: "pageScan",
-                scannerRevision: 2,
+                scannerRevision: 3,
                 pageNumber,
                 pageUrl: url,
                 signature: signatureOverride || fingerprintThreadPage(pageDocument),
@@ -2075,8 +2135,8 @@
         return entry.pageNumber >= tailStart || entry.pageNumber === threadInfo.currentPage || isCurrentDocumentUrl(entry.url, threadInfo);
     }
 
-    async function scanAllThreadPages(mode = "all") {
-        if (galleryContext) return galleryRequestScan(mode);
+    async function scanAllThreadPages(mode = "all", foreground = false) {
+        if (galleryContext && !foreground) return galleryRequestScan(mode);
         if (state.scanRunning) {
             return;
         }
@@ -2084,7 +2144,7 @@
         const threadInfo = getThreadInfo();
 
         if (!threadInfo) {
-            addMediaItems(scanMedia(document, 1));
+            if (!foreground) addMediaItems(scanMedia(document, 1));
             return;
         }
 
@@ -2095,7 +2155,9 @@
         setCancelButtonVisible(true);
         const signal = state.scanAbortController.signal;
         const advertised = new Map();
-        const discoveredPages = discoverThreadPageUrls(document, threadInfo, sourceLocation.href, advertised);
+        const discoveredPages = foreground
+            ? foregroundThreadPageUrls(threadInfo, galleryContext.descriptor.pageUrls, state.lastKnownPage, advertised)
+            : discoverThreadPageUrls(document, threadInfo, sourceLocation.href, advertised);
         const queue = mode === "recent" ? discoveredPages.slice(-5) : discoveredPages;
         let lastPage = Math.max(1, ...queue.map(getPageNumberFromUrl));
         function extendQueue(pageDocument, url) {
@@ -2134,6 +2196,11 @@
                 await runConcurrent(workQueue, windowSize, async url => {
                 if (signal.aborted) return;
                 const pageNumber = getPageNumberFromUrl(url);
+                if (foreground && pageNumber === threadInfo.currentPage) {
+                    completed += 1; // already obtained from the bound source snapshot
+                    setProgress(`Scanned current page · ${completed}/${queue.length} complete`, completed, queue.length);
+                    return;
+                }
                 const entry = {url, pageNumber, cacheRecord: await loadPageScanCache(pageNumber)};
                 if (signal.aborted) return;
 
@@ -2154,7 +2221,7 @@
                         let pageDocument;
                         let signature = "";
                         let effectiveUrl = entry.url;
-                        if (isCurrentDocumentUrl(entry.url, threadInfo)) {
+                        if (!foreground && isCurrentDocumentUrl(entry.url, threadInfo)) {
                             pageDocument = document;
                             signature = fingerprintThreadPage(pageDocument);
                         } else {
@@ -2219,6 +2286,7 @@
 
             flushPendingMedia();
             state.scanStarted = true;
+            if (foreground) galleryForegroundResult = {failed, stopped:false};
             renderGrid();
             clearProgress(`Scan complete. Found ${state.mediaById.size} media item(s).`);
             const failedPages = Array.from(state.scanPageFailures.keys()).sort((a, b) => a - b);
@@ -2233,6 +2301,7 @@
         } catch (error) {
             flushPendingMedia();
 
+            if (foreground) galleryForegroundResult = {failed, stopped:true};
             if (error?.name === "AbortError") {
                 clearProgress(`Scan cancelled. Found ${state.mediaById.size} media item(s).`);
                 showToast("scan", `Scan cancelled. Progress was saved; the next scan can resume from cached pages.`, { level: "warn", done: true, timeout: 4500 });
