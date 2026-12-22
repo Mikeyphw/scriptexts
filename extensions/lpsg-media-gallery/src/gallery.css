@@ -1,0 +1,27 @@
+:root { color-scheme: dark; font-family: system-ui, sans-serif; background: #090b10; color: #f5f7fb; }
+body { margin: 0; }
+#lpsg-startup { box-sizing: border-box; max-width: 44rem; margin: 0 auto; padding: max(1.5rem, env(safe-area-inset-top)) 1.5rem 1.5rem; }
+#lpsg-startup-retry { min-height: 44px; padding: .5rem 1rem; font: inherit; }
+#pg-source-state { color: #e4c56c; padding: 4px 10px; font-size: 12px; overflow-wrap: anywhere; }
+#pg-source-state[hidden] { display: none; }
+/* Persistent job notifications remain available after returning to the grid,
+   but must not cover controls in the full-screen lightbox. */
+body:has(#pg-lightbox.active) #pg-toast-host { display: none; }
+
+/* Notices must not block the one-handed navigation dock. */
+body:has(#pg-container.pg-mobile-profile) #pg-toast-host { bottom: calc(70px + env(safe-area-inset-bottom, 0px)); max-height: 40dvh; overflow: auto; }
+#pg-mf-storage-status { color: #e4c56c; font-size: 13px; overflow-wrap: anywhere; }
+
+/* Keyboard, touch and larger display adaptations are scoped to the gallery. */
+#pg-container :is(button,a,input,select,[tabindex]):focus-visible { outline: 2px solid #ffdb66; outline-offset: -2px; }
+#pg-container .pg-item:focus-visible { outline-offset: -3px; }
+#pg-container.pg-mobile-profile :is(.pg-close,.pg-filter-btn,.pg-mobile-more) { min-height:44px; min-width:44px; }
+#pg-container.pg-mobile-profile .pg-header { padding-inline: max(10px,env(safe-area-inset-left)) max(10px,env(safe-area-inset-right)); }
+#pg-container.pg-mobile-profile .pg-mf-sheet { box-sizing:border-box; max-width:680px; margin-inline:auto; }
+#pg-container :is(.pg-mf-sheet,.pg-sheet-body,.pg-shortcut-body) { overscroll-behavior:contain; }
+@media (prefers-reduced-motion:reduce) {
+  #pg-container, #pg-container *, #pg-container *::before, #pg-container *::after { animation-duration:0s !important; transition-duration:0s !important; scroll-behavior:auto !important; }
+}
+@media (forced-colors:active) {
+  #pg-container .pg-selected, #pg-container [aria-pressed="true"] { outline:2px solid Highlight; }
+}

@@ -5,7 +5,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 
 const root = process.cwd();
-const exts = ['manga-site-media-downloader','stardew-nexus-download-queue','telegram-media-downloader'];
+const exts = ['manga-site-media-downloader','stardew-nexus-download-queue','telegram-media-downloader','lpsg-media-gallery'];
 function read(rel){ return fs.readFileSync(path.join(root,rel),'utf8'); }
 function loadProtocol(ext='telegram-media-downloader') {
   const code=read(`extensions/${ext}/src/scripts/protocol-v2.js`);
@@ -64,7 +64,11 @@ test('background listeners are registered synchronously and routed through proto
   assert.match(manga,/onMessage\.addListener\(EXT_PROTOCOL_V2\.adaptPromiseListener/);
   assert.match(stardew,/onMessage\.addListener\(EXT_PROTOCOL_V2\.adaptPromiseListener/);
   assert.match(telegram,/onMessage\.addListener\(EXT_PROTOCOL_V2\.adaptCallbackListener/);
-  for(const src of [manga,stardew,telegram]) assert.doesNotMatch(src,/await\s+[^;]+;\s*\n\s*(?:browser|chrome)\.runtime\.onMessage\.addListener/);
+  const lpsg=read('extensions/lpsg-media-gallery/src/background.js');
+  // LPSG deliberately ignores unrelated message protocols before invoking the shared adapter.
+  assert.match(lpsg,/const handle = EXT_PROTOCOL_V2\.adaptPromiseListener\(/);
+  assert.match(lpsg,/browser\.runtime\.onMessage\.addListener\(\(raw, sender\) => \{\s*if \(raw\?\.protocol !== 'scriptexts-extension'\) return undefined;\s*return bridge\.validEnvelope\(raw\) \? handle\(raw, sender\) : bridge\.refuse\(raw\);/);
+  for(const src of [manga,stardew,telegram,lpsg]) assert.doesNotMatch(src,/await\s+[^;]+;\s*\n\s*(?:browser|chrome)\.runtime\.onMessage\.addListener/);
 });
 
 

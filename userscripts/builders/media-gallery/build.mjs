@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 const here=path.dirname(fileURLToPath(import.meta.url));
-const site=(process.argv.find(a=>a.startsWith("--site="))||"--site=lpsg").split("=")[1];
+const site=(process.argv.find(a=>a.startsWith("--site="))||"--site=coomer").split("=")[1];
 const profilePath=path.join(here,"sites",`${site}.json`);
 if(!fs.existsSync(profilePath)) throw new Error(`Unknown media-gallery site: ${site}`);
 const profile=JSON.parse(fs.readFileSync(profilePath,"utf8"));

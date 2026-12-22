@@ -85,7 +85,7 @@ Use the current Devtool inspection surfaces:
 
 ```bash
 devtool jobs --json
-devtool jobs --target lpsg-media-gallery-unlocker --json
+devtool jobs --target lpsg-media-gallery --json
 devtool workflows --json
 devtool completion-state --kind target-jobs
 devtool completion-state --kind target-job-keys
@@ -109,8 +109,8 @@ The machine plan exposes target-local job identity, command specs, dependency ed
 For one component:
 
 ```bash
-devtool plan validate --target lpsg-media-gallery-unlocker --explain
-devtool preflight --workflow validate --target lpsg-media-gallery-unlocker
+devtool plan validate --target lpsg-media-gallery --explain
+devtool preflight --workflow validate --target lpsg-media-gallery
 ```
 
 ## Validation profiles

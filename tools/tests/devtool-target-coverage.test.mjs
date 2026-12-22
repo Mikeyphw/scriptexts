@@ -16,7 +16,7 @@ const targets = [
   'manga-reader-modernizer',
   'myreadingmanga-reimagined',
   'sims-cc-download-basket',
-  'lpsg-media-gallery-unlocker',
+  'lpsg-media-gallery',
   'poast-timeline-metadata-reset',
   'coomer-media-gallery',
   'search-engines-clean-dark-ui',
@@ -53,7 +53,7 @@ test('workspace is the repository default, not LPSG', () => {
   assert.match(config, /\[wrapper\][\s\S]*?default_command\s*=\s*"validate"/);
   const validate = section('wrapper.commands.validate');
   assert.match(validate, /target\s*=\s*"workspace"/);
-  assert.doesNotMatch(validate, /lpsg-media-gallery-unlocker/);
+  assert.doesNotMatch(validate, /lpsg-media-gallery/);
 });
 
 test('wrapper exposes repository and scoped workflows', () => {
@@ -96,7 +96,6 @@ test('generated userscript targets register artifacts', () => {
     'manga-reader-modernizer',
     'myreadingmanga-reimagined',
     'sims-cc-download-basket',
-    'lpsg-media-gallery-unlocker',
     'poast-timeline-metadata-reset',
     'coomer-media-gallery',
     'search-engines-clean-dark-ui',
@@ -126,6 +125,7 @@ test('extension targets register build artifacts', () => {
     'manga-site-media-downloader',
     'stardew-nexus-download-queue',
     'telegram-media-downloader-extension',
+    'lpsg-media-gallery',
   ]) {
     assert.match(config, new RegExp(`\\[targets\\.${escapeRegex(name)}\\.artifacts\\]`));
   }

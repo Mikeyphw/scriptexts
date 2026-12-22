@@ -12,12 +12,11 @@ builders = [
   "manga-reader-modernizer",
   "myreadingmanga-reimagined",
   "sims-cc-download-basket",
-  "lpsg-media-gallery-unlocker",
   "poast-timeline-metadata-reset",
   "coomer-media-gallery",
 ]
 standalone = ["search-engines-clean-dark-ui", "telegram-media-downloader-userscript"]
-extensions = ["manga-site-media-downloader", "stardew-nexus-download-queue", "telegram-media-downloader-extension"]
+extensions = ["manga-site-media-downloader", "stardew-nexus-download-queue", "telegram-media-downloader-extension", "lpsg-media-gallery"]
 userscripts = ["@builders", "@standalone"]
 release = ["@userscripts", "@extensions"]
 ci = ["root", "@release"]
@@ -61,20 +60,20 @@ build = [
   { id = "manga", ref = "target:manga-reader-modernizer#build", depends_on = [] },
   { id = "mrm", ref = "target:myreadingmanga-reimagined#build", depends_on = [] },
   { id = "sims", ref = "target:sims-cc-download-basket#build", depends_on = [] },
-  { id = "lpsg", ref = "target:lpsg-media-gallery-unlocker#build", depends_on = [] },
+  { id = "lpsg", ref = "target:lpsg-media-gallery#build", depends_on = [] },
   { id = "poast", ref = "target:poast-timeline-metadata-reset#build", depends_on = [] },
   { id = "coomer", ref = "target:coomer-media-gallery#build", depends_on = [] },
   { id = "ext_manga", ref = "target:manga-site-media-downloader#build", depends_on = [] },
   { id = "ext_stardew", ref = "target:stardew-nexus-download-queue#build", depends_on = [] },
   { id = "ext_telegram", ref = "target:telegram-media-downloader-extension#build", depends_on = [] },
-  { id = "metadata", ref = "target:root#build", depends_on = ["content", "manga", "mrm", "sims", "lpsg", "poast", "coomer"] },
+  { id = "metadata", ref = "target:root#build", depends_on = ["content", "manga", "mrm", "sims", "poast", "coomer"] },
 ]
 test = [
   { id = "content", ref = "target:content-site-modernizer#test", depends_on = [] },
   { id = "manga", ref = "target:manga-reader-modernizer#test", depends_on = [] },
   { id = "mrm", ref = "target:myreadingmanga-reimagined#test", depends_on = [] },
   { id = "sims", ref = "target:sims-cc-download-basket#test", depends_on = [] },
-  { id = "lpsg", ref = "target:lpsg-media-gallery-unlocker#test", depends_on = [] },
+  { id = "lpsg", ref = "target:lpsg-media-gallery#test", depends_on = [] },
   { id = "poast", ref = "target:poast-timeline-metadata-reset#test", depends_on = [] },
   { id = "coomer", ref = "target:coomer-media-gallery#test", depends_on = [] },
   { id = "telegram_user", ref = "target:telegram-media-downloader-userscript#test", depends_on = [] },
@@ -86,7 +85,7 @@ validate = [
   { id = "manga", ref = "target:manga-reader-modernizer#validate", depends_on = [] },
   { id = "mrm", ref = "target:myreadingmanga-reimagined#validate", depends_on = [] },
   { id = "sims", ref = "target:sims-cc-download-basket#validate", depends_on = [] },
-  { id = "lpsg", ref = "target:lpsg-media-gallery-unlocker#validate", depends_on = [] },
+  { id = "lpsg", ref = "target:lpsg-media-gallery#validate", depends_on = [] },
   { id = "poast", ref = "target:poast-timeline-metadata-reset#validate", depends_on = [] },
   { id = "coomer", ref = "target:coomer-media-gallery#validate", depends_on = [] },
   { id = "search", ref = "target:search-engines-clean-dark-ui#validate", depends_on = [] },
@@ -94,15 +93,15 @@ validate = [
   { id = "ext_manga", ref = "target:manga-site-media-downloader#validate", depends_on = [] },
   { id = "ext_stardew", ref = "target:stardew-nexus-download-queue#validate", depends_on = [] },
   { id = "ext_telegram", ref = "target:telegram-media-downloader-extension#validate", depends_on = [] },
-  { id = "metadata", ref = "target:root#build", depends_on = ["content", "manga", "mrm", "sims", "lpsg", "poast", "coomer", "search", "telegram_user"] },
-  { id = "root_seal", ref = "target:root#seal", depends_on = ["metadata", "ext_manga", "ext_stardew", "ext_telegram"] },
+  { id = "metadata", ref = "target:root#build", depends_on = ["content", "manga", "mrm", "sims", "poast", "coomer", "search", "telegram_user"] },
+  { id = "root_seal", ref = "target:root#seal", depends_on = ["metadata", "ext_manga", "ext_stardew", "ext_telegram", "lpsg"] },
 ]
 seal = [
   { id = "content", ref = "target:content-site-modernizer#seal", depends_on = [] },
   { id = "manga", ref = "target:manga-reader-modernizer#seal", depends_on = [] },
   { id = "mrm", ref = "target:myreadingmanga-reimagined#seal", depends_on = [] },
   { id = "sims", ref = "target:sims-cc-download-basket#seal", depends_on = [] },
-  { id = "lpsg", ref = "target:lpsg-media-gallery-unlocker#seal", depends_on = [] },
+  { id = "lpsg", ref = "target:lpsg-media-gallery#seal", depends_on = [] },
   { id = "poast", ref = "target:poast-timeline-metadata-reset#seal", depends_on = [] },
   { id = "coomer", ref = "target:coomer-media-gallery#seal", depends_on = [] },
   { id = "search", ref = "target:search-engines-clean-dark-ui#seal", depends_on = [] },
@@ -110,12 +109,13 @@ seal = [
   { id = "ext_manga", ref = "target:manga-site-media-downloader#seal", depends_on = [] },
   { id = "ext_stardew", ref = "target:stardew-nexus-download-queue#seal", depends_on = [] },
   { id = "ext_telegram", ref = "target:telegram-media-downloader-extension#seal", depends_on = [] },
-  { id = "metadata", ref = "target:root#build", depends_on = ["content", "manga", "mrm", "sims", "lpsg", "poast", "coomer", "search", "telegram_user"] },
-  { id = "root_seal", ref = "target:root#seal", depends_on = ["metadata", "ext_manga", "ext_stardew", "ext_telegram"] },
+  { id = "metadata", ref = "target:root#build", depends_on = ["content", "manga", "mrm", "sims", "poast", "coomer", "search", "telegram_user"] },
+  { id = "root_seal", ref = "target:root#seal", depends_on = ["metadata", "ext_manga", "ext_stardew", "ext_telegram", "lpsg"] },
 ]
 package = [
   { id = "content", ref = "target:content-site-modernizer#package", depends_on = [] },
   { id = "extensions", ref = "target:root#package", depends_on = [] },
+  { id = "lpsg", ref = "target:lpsg-media-gallery#package", depends_on = [] },
 ]
 smoke = [
   { id = "smoke", ref = "target:smoke-python#validate", depends_on = [] },
@@ -520,73 +520,45 @@ seal = [
   { id = "test", ref = "job:test", depends_on = ["build"] },
 ]
 
-[targets.lpsg-media-gallery-unlocker]
-root = "userscripts/builders/lpsg-media-gallery-unlocker"
-runner = "node"
-platform = "userscript-builder"
-inputs = [
-  "**",
-  "../media-gallery/build.mjs",
-  "../media-gallery/sites/lpsg.json",
-  "../../standalone/lpsg-media-gallery-unlocker/**",
-]
-outputs = ["../../standalone/lpsg-media-gallery-unlocker/lpsg-media-gallery-unlocker.user.js"]
-
-[targets.lpsg-media-gallery-unlocker.artifacts]
-paths = ["../../standalone/lpsg-media-gallery-unlocker/lpsg-media-gallery-unlocker.user.js"]
+[targets.lpsg-media-gallery]
+root = "extensions/lpsg-media-gallery"
+runner = "command"
+platform = "browser-extension"
+inputs = ["**", "../../tests/test_lpsg_build.py", "../../tests/test_lpsg_release.py", "../../tests/test_lpsg_firefox_fixture.py", "../../.github/workflows/lpsg-extension-qualification.yml"]
+outputs = ["dist/**"]
+[targets.lpsg-media-gallery.artifacts]
+directories = ["dist"]
+patterns = ["*.xpi", "SHA256SUMS"]
+recursive = false
 verify = true
 required = false
-
-[targets.lpsg-media-gallery-unlocker.jobs.build]
+[targets.lpsg-media-gallery.jobs.build]
 runner = "command"
-command = ["node", "build.mjs"]
-inputs = ["build.mjs", "modules.json", "src/**", "../media-gallery/build.mjs", "../media-gallery/sites/lpsg.json"]
-outputs = ["../../standalone/lpsg-media-gallery-unlocker/lpsg-media-gallery-unlocker.user.js"]
-[targets.lpsg-media-gallery-unlocker.jobs.reproducibility]
+command = ["python3", "build.py"]
+inputs = ["build.py", "dependencies.json", "modules.json", "src/**", "vendor/**", ".cache/vendor/**"]
+outputs = ["dist/**", ".cache/content.js"]
+[targets.lpsg-media-gallery.jobs.source]
 runner = "command"
-command = ["node", "build.mjs", "--check"]
-inputs = ["build.mjs", "modules.json", "src/**", "../media-gallery/build.mjs", "../media-gallery/sites/lpsg.json", "../../standalone/lpsg-media-gallery-unlocker/lpsg-media-gallery-unlocker.user.js"]
-outputs = []
-[targets.lpsg-media-gallery-unlocker.jobs.reproducibility.metadata]
-read_only = true
-[targets.lpsg-media-gallery-unlocker.jobs.syntax]
+command = ["python3", "build.py", "--source-check"]
+inputs = ["build.py", "dependencies.json", "modules.json", "src/**"]
+outputs = [".cache/content.js"]
+[targets.lpsg-media-gallery.jobs.regression]
 runner = "command"
-command = ["node", "--check", "../../standalone/lpsg-media-gallery-unlocker/lpsg-media-gallery-unlocker.user.js"]
-inputs = ["../../standalone/lpsg-media-gallery-unlocker/lpsg-media-gallery-unlocker.user.js"]
-outputs = []
-[targets.lpsg-media-gallery-unlocker.jobs.syntax.metadata]
-read_only = true
-[targets.lpsg-media-gallery-unlocker.jobs.regression]
-runner = "command"
-command = ["node", "--test", "test/*.test.mjs"]
-inputs = ["src/**", "test/**", "modules.json", "../../standalone/lpsg-media-gallery-unlocker/lpsg-media-gallery-unlocker.user.js"]
-outputs = []
-[targets.lpsg-media-gallery-unlocker.jobs.regression.metadata]
-read_only = true
-[targets.lpsg-media-gallery-unlocker.jobs.seal]
+command = ["node", "test.mjs"]
+inputs = ["build.py", "dependencies.json", "modules.json", "src/**", "test/**", "test.mjs", "../../tests/test_lpsg_build.py", "vendor/**", ".cache/vendor/**"]
+outputs = [".cache/content.js"]
+[targets.lpsg-media-gallery.jobs.seal]
 runner = "command"
 command = ["node", "release-seal.mjs", "--json"]
-inputs = ["build.mjs", "release-seal.mjs", "modules.json", "src/**", "test/**", "../media-gallery/build.mjs", "../media-gallery/sites/lpsg.json", "../../standalone/lpsg-media-gallery-unlocker/lpsg-media-gallery-unlocker.user.js"]
-outputs = []
-[targets.lpsg-media-gallery-unlocker.jobs.seal.metadata]
-read_only = true
-[targets.lpsg-media-gallery-unlocker.workflows]
+inputs = ["build.py", "dependencies.json", "modules.json", "src/**", "test/**", "test.mjs", "../../tests/test_lpsg_build.py", "release-seal.mjs", "verify-package.py", "release-evidence.py", "vendor/**", ".cache/vendor/**"]
+outputs = ["dist/**", ".cache/content.js"]
+[targets.lpsg-media-gallery.workflows]
 build = ["job:build"]
 test = ["job:regression"]
-lint = [
-  { id = "repro", ref = "job:reproducibility", depends_on = [] },
-  { id = "syntax", ref = "job:syntax", depends_on = [] },
-]
-validate = [
-  { id = "build", ref = "job:build", depends_on = [] },
-  { id = "repro", ref = "job:reproducibility", depends_on = ["build"] },
-  { id = "syntax", ref = "job:syntax", depends_on = ["build"] },
-  { id = "regression", ref = "job:regression", depends_on = ["build"] },
-]
-seal = [
-  { id = "build", ref = "job:build", depends_on = [] },
-  { id = "seal", ref = "job:seal", depends_on = ["build"] },
-]
+lint = ["job:source"]
+validate = ["job:seal"]
+seal = ["job:seal"]
+package = ["job:build"]
 
 [targets.poast-timeline-metadata-reset]
 root = "userscripts/builders/poast-timeline-metadata-reset"
@@ -977,7 +949,7 @@ aliases = ["ext"]
 [wrapper.commands.lpsg]
 description = "Validate only the LPSG media-gallery target"
 workflow = "validate"
-target = "lpsg-media-gallery-unlocker"
+target = "lpsg-media-gallery"
 
 [wrapper.commands.content-sites]
 description = "Validate only the content-site-modernizer target"

@@ -3,11 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build:lpsg": "node build.mjs --site=lpsg",
-    "check:lpsg": "node build.mjs --site=lpsg --check",
     "test": "node --test test/*.test.mjs",
     "build:coomer": "node build.mjs --site=coomer",
     "check:coomer": "node build.mjs --site=coomer --check",
-    "seal": "npm run test && npm run check:lpsg && npm run check:coomer"
+    "seal": "npm run test && npm run check:coomer"
   }
 }

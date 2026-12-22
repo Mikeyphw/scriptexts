@@ -39,7 +39,7 @@ npm run check
 
 The repository includes Devtool-managed `devtoolw` launchers for the entire workspace. `./devtoolw` defaults to the repo-wide `validate` DAG; it is **not** tied to LPSG. Component workflows are backed by EXO target-local jobs and composed through the `workspace` target, with safe parallel scheduling, affected-target selection, wrapper provenance, preflight/plan truth, and extension artifact evidence.
 
-Common entrypoints are `./devtoolw build`, `./devtoolw test`, `./devtoolw check`, `./devtoolw validate`, `./devtoolw seal`, `./devtoolw changed`, `./devtoolw userscripts`, and `./devtoolw extensions`. LPSG remains available as the explicit convenience command `./devtoolw lpsg`. See `docs/WRAPPER.md` for the complete wrapper, EXO/TLJ, groups, affected-selection, planning, preflight, artifact, and launcher lifecycle contract.
+Common entrypoints are `./devtoolw build`, `./devtoolw test`, `./devtoolw check`, `./devtoolw validate`, `./devtoolw seal`, `./devtoolw changed`, `./devtoolw userscripts`, and `./devtoolw extensions`. LPSG is now the Firefox extension target `lpsg-media-gallery`, available through `./devtoolw lpsg` with its vendored and SHA-256-pinned ZIP dependency; `npm run restore:extension:lpsg` verifies or restores the pinned bytes. The extension-only migration is staged; final replacement publication awaits acceptance. See `docs/WRAPPER.md` for the complete wrapper, EXO/TLJ, groups, affected-selection, planning, preflight, artifact, and launcher lifecycle contract.
 
 ## Userscript source models
 

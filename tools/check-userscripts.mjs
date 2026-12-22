@@ -11,7 +11,6 @@ const steps = [
   ["manga-reader-modernizer", npm, ["--prefix", "userscripts/builders/manga-reader-modernizer", "run", "check"]],
   ["myreadingmanga-reimagined", npm, ["--prefix", "userscripts/builders/myreadingmanga-reimagined", "run", "check"]],
   ["sims-cc-download-basket", npm, ["--prefix", "userscripts/builders/sims-cc-download-basket", "run", "check"]],
-  ["lpsg-media-gallery-unlocker", npm, ["--prefix", "userscripts/builders/lpsg-media-gallery-unlocker", "run", "check"]],
   ["telegram-media-downloader", npm, ["run", "test:telegram"]],
   ["poast-timeline-metadata-reset", npm, ["run", "seal:poast"]],
   ["repository static checks", process.execPath, ["tools/check-repo.mjs"]],

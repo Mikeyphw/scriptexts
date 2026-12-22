@@ -1,0 +1,10 @@
+{
+  "zip.js": {
+    "version": "2.8.26",
+    "upstream_commit": "3cf1e4c5bcf92f3e0393c391fb485a0fba6a92a1",
+    "files": {
+      "dist/zip.min.js": {"target": "scripts/zip.min.js", "size": 123144, "sha256": "dfaf221e570f937a12437c6834f306e53a758879f86d0dc644d4cf305e6e33d5"},
+      "LICENSE": {"target": "licenses/zip.js-LICENSE.txt", "size": 1501, "sha256": "1b7ebc8d7889ed25491484ab2b102370742ca6c0b26650a0c62cc2269b579b84"}
+    }
+  }
+}

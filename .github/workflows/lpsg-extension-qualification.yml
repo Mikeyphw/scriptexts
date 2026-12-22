@@ -1,0 +1,56 @@
+name: LPSG Extension Qualification
+on:
+  pull_request:
+    paths:
+      - 'extensions/lpsg-media-gallery/**'
+      - 'tests/test_lpsg_*.py'
+      - 'tests/__init__.py'
+      - 'tools/**'
+      - '.devtool.toml'
+      - 'repo-manifest.json'
+      - 'package.json'
+      - '.github/workflows/lpsg-extension-qualification.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lpsg-release-qualification:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify exact source and local release integration
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT" && python3 -m unittest tests.test_lpsg_release tests.test_lpsg_firefox_fixture -v
+      - name: Install reviewed browser-fixture dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/lpsg-qa" && "$RUNNER_TEMP/lpsg-qa/bin/python" -m pip install --disable-pip-version-check -r extensions/lpsg-media-gallery/test/requirements-hosted.txt && echo "$RUNNER_TEMP/lpsg-qa/bin" >> "$GITHUB_PATH"
+      - name: Exact unsigned XPI identity
+        run: python3 extensions/lpsg-media-gallery/release-evidence.py --commit "$EXPECTED_COMMIT" --unsigned extensions/lpsg-media-gallery/dist/lpsg-media-gallery-7.0.0.xpi
+      - name: Inherited mobile and packaged transport behavior
+        run: |
+          LPSG_CHROMIUM="$(command -v google-chrome)" && test -x "$LPSG_CHROMIUM" && export LPSG_CHROMIUM && "$LPSG_CHROMIUM" --version &&
+          python3 extensions/lpsg-media-gallery/test/mobile-viewport-browser.py &&
+          python3 extensions/lpsg-media-gallery/test/mobile-dock-browser.py &&
+          python3 extensions/lpsg-media-gallery/test/mobile-virtual-browser.py &&
+          python3 extensions/lpsg-media-gallery/test/mobile-thumbnail-browser.py &&
+          python3 extensions/lpsg-media-gallery/test/mobile-lightbox-browser.py &&
+          python3 extensions/lpsg-media-gallery/test/mobile-search-browser.py &&
+          python3 extensions/lpsg-media-gallery/test/accessibility-browser.py &&
+          LPSG_TEST_ZIP_RECOVERY=1 python3 extensions/lpsg-media-gallery/test/extension-entry-browser.py &&
+          python3 extensions/lpsg-media-gallery/test/zip-streaming-browser.py --fallback &&
+          python3 extensions/lpsg-media-gallery/test/zip-streaming-browser.py
+      - name: Installed Firefox with real extension APIs (synthetic HTTPS only)
+        run: |
+          firefox --version && geckodriver --version && python3 extensions/lpsg-media-gallery/test/firefox-installed.py --xpi extensions/lpsg-media-gallery/dist/lpsg-media-gallery-7.0.0.xpi
+      - name: Verify unchanged source and exact package after browser tests
+        run: python3 extensions/lpsg-media-gallery/release-evidence.py --commit "$EXPECTED_COMMIT" --unsigned extensions/lpsg-media-gallery/dist/lpsg-media-gallery-7.0.0.xpi

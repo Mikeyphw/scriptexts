@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 const ROOT=process.cwd();
-const exts=['manga-site-media-downloader','stardew-nexus-download-queue','telegram-media-downloader'];
+const exts=['manga-site-media-downloader','stardew-nexus-download-queue','telegram-media-downloader','lpsg-media-gallery'];
 const read=p=>fs.readFileSync(path.join(ROOT,p),'utf8');
 const manifest=n=>JSON.parse(read(`extensions/${n}/src/manifest.json`));
 
