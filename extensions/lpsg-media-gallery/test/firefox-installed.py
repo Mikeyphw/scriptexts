@@ -189,7 +189,12 @@ def main():
             sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
         log=Path(tmp)/'geckodriver.log'
         with log.open('wb') as logfile:
-            proc=subprocess.Popen([gecko,'--host','127.0.0.1','--port',str(port)],stdout=logfile,stderr=subprocess.STDOUT)
+            # Firefox now treats moz-extension: tabs as privileged browsing
+            # contexts even for content-mode WebDriver scripts. The documented
+            # geckodriver flag enables inspection of our exact installed add-on
+            # in this disposable, loopback-only, synthetic HTTPS test session.
+            # It does not change extension permissions or normal browser profiles.
+            proc=subprocess.Popen([gecko,'--host','127.0.0.1','--port',str(port),'--allow-system-access'],stdout=logfile,stderr=subprocess.STDOUT)
             driver=Driver(port)
             try:
                 def ready():
