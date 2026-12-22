@@ -30,7 +30,7 @@
         return {
             type: value.type, subType: value.subType === 'gif' ? 'gif' : value.type === 'image' ? 'img' : '', src,
             sources: Array.isArray(value.sources) ? [...new Set(value.sources.slice(0, 16).map(mediaUrl).filter(Boolean))] : [],
-            poster: mediaUrl(value.poster), thumb: mediaUrl(value.thumb), postUrl: siteUrl(value.postUrl),
+            poster: mediaUrl(value.poster), posterRank: number(value.posterRank, 4), thumb: mediaUrl(value.thumb), postUrl: siteUrl(value.postUrl),
             width: number(value.width, 100000), height: number(value.height, 100000), pageNumber: number(value.pageNumber, 100000),
             postId: typeof value.postId === 'string' && /^[0-9]{1,32}$/.test(value.postId) ? value.postId : '',
             likeCount: value.likeCount == null ? null : number(value.likeCount), likeCountReliable: value.likeCountReliable === true,

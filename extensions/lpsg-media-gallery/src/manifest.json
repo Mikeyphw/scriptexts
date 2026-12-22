@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "LPSG Media Gallery",
-  "version": "7.0.1",
+  "version": "7.0.2",
   "description": "Mobile-first gallery and local media management for LPSG pages.",
   "permissions": [
     "https://www.lpsg.com/*",

@@ -56,7 +56,7 @@ def fixture_body(path: str) -> tuple[int, str, bytes]:
             # still be derived from its video source, not its poster.
             poster = '<div class="bbWrapper">' + ''.join(
                 f'<div class="video-easter-egg-poster" data-video-url="/video/{name}.mp4">'
-                f'<img src="/attachments/posters/{thumb}.png"></div>'
+                f'<img src="/attachments/posters/fixture.png" data-src="/attachments/posters/{thumb}.png"></div>'
                 for name, thumb in [('fixture','fixture'), ('second','second'), ('third','fixture')]
             ) + '<a href="/video/linked.mp4">Independent linked video</a></div>'
         return 200, 'text/html; charset=utf-8', ('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Synthetic gallery thread</title>'+nav+'<article class="message message--post" data-content="post-456">'+images+poster+'</article>').encode()
@@ -190,6 +190,7 @@ def require(value, label):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--xpi', type=Path, required=True)
+    parser.add_argument('--android-profile', action='store_true', help='Exercise Android scheduling using desktop Gecko with a mobile UA (not a physical Android test)')
     parser.add_argument('--signed', type=Path, help='Optional signed equivalent; install non-temporarily')
     args=parser.parse_args()
     xpi=args.xpi.resolve(strict=True)
@@ -230,7 +231,8 @@ def main():
                     'network.proxy.type':1,'network.proxy.http':'127.0.0.1','network.proxy.http_port':proxy_port,
                     'network.proxy.ssl':'127.0.0.1','network.proxy.ssl_port':proxy_port,'network.proxy.no_proxies_on':'',
                     'network.http.http3.enabled':False,'network.trr.mode':5,
-                    'app.update.enabled':False,'browser.startup.page':0,
+                     'app.update.enabled':False,'browser.startup.page':0,
+                    **({'general.useragent.override':'Mozilla/5.0 (Android 16; Mobile; rv:161.0) Gecko/161.0 Firefox/161.0'} if args.android_profile else {}),
                 }}}}},session=False)
                 driver.session=caps['sessionId']
                 require(caps['capabilities']['browserName']=='firefox','real Firefox WebDriver session')
@@ -264,9 +266,14 @@ def main():
                     return cards.length === 4 &&
                         actual['/video/fixture.mp4']?.endsWith('/attachments/posters/fixture.png') &&
                         actual['/video/second.mp4']?.endsWith('/attachments/posters/second.png') &&
-                        actual['/video/third.mp4']?.endsWith('/attachments/posters/fixture.png') &&
+                        actual['/video/third.mp4'] === '' &&
                         actual['/video/linked.mp4'] === '';
                 """), 'independent video cards retain the correct source and attributed poster')
+                if args.android_profile:
+                    require(driver.execute('return navigator.userAgent.includes("Android")'),'Android scheduling profile active in desktop Gecko')
+                    driver.execute('document.getElementById("pg-more-debug-toggle").click()')
+                    wait(lambda:driver.execute('return document.getElementById("pg-debug-log")?.textContent.includes("Requesting thread page.") && document.getElementById("pg-debug-log")?.textContent.includes("foreground")'),'foreground gallery owns page transport without source-tab switching')
+                    driver.execute('document.getElementById("pg-debug-close").click()')
                 driver.execute('document.querySelector("#pg-grid .pg-item[data-type=image]").click()')
                 wait(lambda:driver.execute('return document.querySelector("#pg-lightbox")?.classList.contains("active") && !!document.querySelector("#pg-lb-stage img")'),'real installed lightbox opens')
                 driver.execute('document.getElementById("pg-grid-view").click()')

@@ -17,7 +17,7 @@ import zipfile
 from playwright.async_api import async_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGE = ROOT / 'dist/lpsg-media-gallery-7.0.1.xpi'
+PACKAGE = ROOT / 'dist/lpsg-media-gallery-7.0.2.xpi'
 SITE = 'https://site.fixture.test'
 THREAD = SITE + '/threads/fixture.123/'
 GALLERY = 'https://extension.fixture.test/gallery.html'

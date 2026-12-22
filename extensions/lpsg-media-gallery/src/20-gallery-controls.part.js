@@ -1,5 +1,5 @@
     function cancelScan() {
-        if (galleryContext && state.scanRunning) {
+        if (galleryContext && state.scanRunning && !state.scanAbortController) {
             void galleryContext.call("LPSG_GALLERY_CANCEL").then(() => galleryRefresh()).catch(gallerySourceUnavailable);
             return;
         }

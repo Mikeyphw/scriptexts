@@ -160,7 +160,7 @@ test('thread privacy cleanup clears favorites and recovery while retaining unrel
 });
 
 test('scan scopes preserve default all-page behavior and existing retry/cache contracts', () => {
-  assert.match(scanner, /scanAllThreadPages\(mode = "all"\)/);
+  assert.match(scanner, /scanAllThreadPages\(mode = "all", foreground = false\)/);
   assert.match(scanner, /mode === "recent" \? discoveredPages\.slice\(-5\)/);
   assert.match(scanner, /mode === "uncached"/);
   assert.match(scanner, /shouldRevalidateCachedPage/);
@@ -215,7 +215,7 @@ test('generated UI is bounded and retains the existing tested script infrastruct
   const generated = manifest.map(file => fs.readFileSync(path.join(src, file), 'utf8')).join('');
   const extensionContent = fs.readFileSync(path.resolve(builder, '.cache/content.js'), 'utf8');
   assert.equal(generated, extensionContent);
-  assert.ok(generated.length < 465000);
+  assert.ok(generated.length < 470000);
 });
 
 test('per-item ZIP results persist without storing source URLs and explicit device confirmation remains voluntary', async () => {

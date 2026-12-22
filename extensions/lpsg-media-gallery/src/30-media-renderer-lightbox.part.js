@@ -6,6 +6,29 @@
         return state.allMediaCache;
     }
 
+    let videoPosterCatalog = null;
+    function getDisplayVideoPoster(item) {
+        if (!item?.poster) return "";
+        if (!videoPosterCatalog || videoPosterCatalog.revision !== state.mediaRevision) {
+            const groups = new Map();
+            for (const video of getAllMedia()) {
+                if (video.type !== "video" || !video.poster) continue;
+                const group = groups.get(video.poster) || [];
+                group.push(video); groups.set(video.poster, group);
+            }
+            const allowed = new Set();
+            for (const group of groups.values()) {
+                if (group.length === 1) allowed.add(group[0].id);
+                else {
+                    const matched = group.filter(video => videoPosterMatchesSource(video.poster, [video.src, ...(video.sources || [])]));
+                    if (matched.length === 1) allowed.add(matched[0].id);
+                }
+            }
+            videoPosterCatalog = {revision:state.mediaRevision, allowed};
+        }
+        return videoPosterCatalog.allowed.has(item.id) ? item.poster : "";
+    }
+
     function buildMediaSearchText(item) {
         return [
             item.type,
@@ -17,7 +40,7 @@
             item.poster,
             item.postUrl,
             item.postId,
-            Number.isFinite(Number(item.likeCount)) ? `likes ${item.likeCount}` : "",
+            item.likeCount != null && Number.isFinite(Number(item.likeCount)) ? `likes ${item.likeCount}` : "",
             Number.isFinite(Number(item.durationSeconds)) ? `duration ${formatDuration(item.durationSeconds)}` : "",
             getExtension(item.src || ""),
         ].filter(Boolean).join(" ").toLowerCase();
@@ -31,7 +54,7 @@
         if (state.sortedMediaCache?.key === key) return state.sortedMediaCache.items;
         const media = getAllMedia().slice();
         const byOriginalOrder = (a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0);
-        const knownNumber = value => Number.isFinite(Number(value)) ? Number(value) : null;
+        const knownNumber = value => value != null && Number.isFinite(Number(value)) ? Number(value) : null;
         const compareKnown = (aValue, bValue, direction = "desc") => {
             const left = knownNumber(aValue);
             const right = knownNumber(bValue);
@@ -211,7 +234,7 @@
         let imageNode = null;
 
         if (item.type === "video") {
-            const poster = item.poster || "";
+            const poster = getDisplayVideoPoster(item);
             badge = `<span class="pg-badge video">VIDEO</span>`;
             content = poster
                 ? `<img class="pg-video-poster" ${mobilePreview ? 'data-pg-mobile-thumb="1"' : `src="${escapeHtml(poster)}"`} data-src="${escapeHtml(poster)}" data-retries="0" loading="lazy" decoding="async" alt="">`
@@ -265,7 +288,7 @@
                 : `<span class="pg-badge">IMG</span>`;
         }
 
-        const likesMeta = Number.isFinite(Number(item.likeCount))
+        const likesMeta = item.likeCount != null && Number.isFinite(Number(item.likeCount))
             ? `<span class="pg-meta-chip" title="Post reactions / likes">♥ ${escapeHtml(formatLikes(item.likeCount))}${item.likeCountReliable ? "" : "?"}</span>`
             : `<span class="pg-meta-chip pg-meta-muted" title="No visible like/reaction count found">♥ —</span>`;
         const durationMeta = item.type === "video"
@@ -1028,7 +1051,7 @@
         const next = document.getElementById("pg-next");
         if (prev) prev.disabled = state.currentIndex === 0;
         if (next) next.disabled = state.currentIndex === state.filteredMedia.length - 1;
-        if (counter) counter.innerText = `${state.currentIndex + 1} / ${state.filteredMedia.length} · ${item.type === "video" ? `Video · ${formatDuration(item.durationSeconds)}` : "Image"} · Page ${item.pageNumber || "?"}${Number.isFinite(Number(item.likeCount)) ? ` · ♥ ${formatLikes(item.likeCount)}` : ""}`;
+        if (counter) counter.innerText = `${state.currentIndex + 1} / ${state.filteredMedia.length} · ${item.type === "video" ? `Video · ${formatDuration(item.durationSeconds)}` : "Image"} · Page ${item.pageNumber || "?"}${item.likeCount != null && Number.isFinite(Number(item.likeCount)) ? ` · ♥ ${formatLikes(item.likeCount)}` : ""}`;
     }
 
     function updateLightboxContent() {
@@ -1083,9 +1106,8 @@
             mediaElement.preload = mobileStorageRead("pg_mf_data_saver", false) ? "metadata" : "auto";
             mediaElement.volume = config.volume;
 
-            if (item.poster) {
-                mediaElement.poster = item.poster;
-            }
+            const previewPoster = getDisplayVideoPoster(item);
+            if (previewPoster) mediaElement.poster = previewPoster;
 
             const sources = item.sources?.length ? item.sources : [item.src];
 
@@ -1100,7 +1122,7 @@
             mediaElement.onloadedmetadata = () => {
                 if (Number.isFinite(mediaElement.duration) && mediaElement.duration > 0) {
                     saveCachedVideoDuration(item, mediaElement.duration);
-                    counter.innerText = `${state.currentIndex + 1} / ${state.filteredMedia.length} · Video · ${formatDuration(item.durationSeconds)} · Page ${item.pageNumber || "?"}${Number.isFinite(Number(item.likeCount)) ? ` · ♥ ${formatLikes(item.likeCount)}` : ""}`;
+                    counter.innerText = `${state.currentIndex + 1} / ${state.filteredMedia.length} · Video · ${formatDuration(item.durationSeconds)} · Page ${item.pageNumber || "?"}${item.likeCount != null && Number.isFinite(Number(item.likeCount)) ? ` · ♥ ${formatLikes(item.likeCount)}` : ""}`;
                     scheduleThreadMetadataCacheSave();
                     scheduleRenderGrid();
                 }
@@ -1131,9 +1153,10 @@
         const wrapper = document.createElement("div");
         wrapper.style.cssText = "position:relative; display:flex; align-items:center; justify-content:center; max-width:100%; max-height:100%; cursor:pointer;";
 
-        if (item.poster) {
+        const previewPoster = getDisplayVideoPoster(item);
+        if (previewPoster) {
             const img = document.createElement("img");
-            img.src = item.poster;
+            img.src = previewPoster;
             img.className = "pg-lb-media";
             img.onload = () => stage.querySelector(".pg-loader")?.remove();
             img.onerror = () => stage.querySelector(".pg-loader")?.remove();
@@ -1189,7 +1212,7 @@
             button.className = index === state.currentIndex ? "pg-lb-thumb active" : "pg-lb-thumb";
             button.setAttribute("aria-label", `Open media ${index + 1}`);
 
-            const thumb = item.thumb || item.poster || (item.type === "image" ? item.src : "");
+            const thumb = item.thumb || (item.type === "video" ? getDisplayVideoPoster(item) : item.src);
             if (thumb) {
                 const img = document.createElement("img");
                 img.src = thumb;

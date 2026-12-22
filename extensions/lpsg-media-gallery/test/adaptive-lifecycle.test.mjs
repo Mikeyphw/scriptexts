@@ -12,7 +12,7 @@ function harness() {
     const status = {textContent: '', hidden: true};
     const state = {scanRunning: false, zipRunning: false, container: null};
     const ctx = {
-        state, document: {visibilityState: 'visible', getElementById: () => status},
+        isAndroid:false, isThreadPage:()=>true, state, document: {visibilityState: 'visible', getElementById: () => status},
         navigator: {deviceMemory: 8, connection: {effectiveType: '4g'}},
         mobileStorageRead: () => saver, LPSG_BRIDGE: {BATCH: 128, item: x => x},
         galleryContext: {call: async (type, args) => {
@@ -150,7 +150,7 @@ test('thread scanner expands the queue from relative next links past page 2; ret
 
 test('request timeout aborts a stalled fetch, retries and does not mistake deadline for user cancellation',async()=>{
     let attempts=0;const timers=new Map();let seq=0;
-    const ctx={config:{scanFetchMaxAttempts:2,scanRetryBaseMs:0,scanRetryMaxMs:0},state:{scanPageFailures:new Map()},AbortController,DOMException,TypeError,Date,
+    const ctx={galleryContext:null,config:{scanFetchMaxAttempts:2,scanRetryBaseMs:0,scanRetryMaxMs:0},state:{scanPageFailures:new Map()},AbortController,DOMException,TypeError,Date,
         getPageNumberFromUrl:()=>2,assertNotAborted:signal=>{if(signal.aborted)throw new DOMException('cancelled','AbortError')},
         fetch:(url,{signal})=>{attempts++;return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(new DOMException('aborted','AbortError')),{once:true}));},
         setTimeout:fn=>{const id=++seq;timers.set(id,fn);queueMicrotask(()=>{if(timers.delete(id))fn();});return id;},clearTimeout:id=>timers.delete(id),
@@ -206,4 +206,65 @@ test('hidden source yields using a message task rather than a throttled backgrou
         MessageChannel:class {constructor(){this.port1={close:()=>closed++};this.port2={close:()=>closed++,postMessage:()=>queueMicrotask(()=>this.port1.onmessage())};}}};
     const run=vm.runInNewContext(piece(scanner,'    function yieldToUi(','    function assertNotAborted(')+'\n;yieldToUi',ctx);
     await run();assert.equal(closed,2);
+});
+
+test('Android gallery owns the scan and does not send background source scan requests', async()=>{
+    const h=harness();h.ctx.isAndroid=true;
+    const scans=[];
+    h.ctx.scanAllThreadPages=async(mode,foreground)=>{scans.push([mode,foreground]);await h.api.galleryRefresh();};
+    h.enqueue(snapshot(1));await h.api.galleryRefresh();
+    const calls=h.calls.length;
+    await h.api.galleryRequestScan('all');
+    assert.deepEqual(scans,[['all',true]]);
+    assert.equal(h.calls.length,calls); // no relay or source polling while scanning
+    assert.equal(h.delay,2000);
+});
+test('foreground page seed uses only the bound thread and preserves advertised query URLs',()=>{
+    const sourceLocation=new URL('https://synthetic.invalid/threads/demo.123/');
+    const ctx={sourceLocation,URL,config:{maxPages:10}};
+    const api=vm.runInNewContext(piece(scanner,'    function normalizeUrl(','    function isAttachmentUrl(')+'\n;({getThreadInfo,foregroundThreadPageUrls})',ctx);
+    const urls=api.foregroundThreadPageUrls(api.getThreadInfo(),[
+        sourceLocation.href+'?page=2','https://other.invalid/threads/demo.123/page-9',
+        'https://synthetic.invalid/threads/other.999/page-8'
+    ],3,new Map());
+    assert.deepEqual(Array.from(urls),[sourceLocation.href,sourceLocation.href+'?page=2',sourceLocation.href+'page-3']);
+});
+test('lazy video poster beats an unrelated loaded frame; duplicate display is attributed only to matching source',()=>{
+    const origin='https://synthetic.invalid';
+    const ctx={sourceLocation:new URL(origin),URL,config:{formats:['mp4','mov','m4v']},
+        state:{mediaRevision:1,mediaById:new Map()}};
+    const renderer=read('30-media-renderer-lightbox');
+    const code=piece(scanner,'    function normalizeUrl(','    function isAttachmentUrl(')+
+        piece(scanner,'    function isAttachmentUrl(','    function isCrossOriginCdnUrl(')+
+        piece(scanner,'    function isVideoCandidateUrl(','    function getUrlLikeValues(')+
+        piece(scanner,'    function buildVideoCandidatesFromPoster(','    function getPostRootForElement(')+
+        piece(renderer,'    function getAllMedia(','    function buildMediaSearchText(');
+    const api=vm.runInNewContext(code+'\n;({readVideoPoster,getDisplayVideoPoster})',ctx);
+    const wrong=origin+'/attachments/posters/first.jpg', right=origin+'/attachments/posters/second.jpg';
+    const first={id:'first',type:'video',src:origin+'/video/first.mp4',poster:wrong};
+    const second={id:'second',type:'video',src:origin+'/video/second.mp4',poster:wrong};
+    const image={currentSrc:wrong,getAttribute:name=>({'src':wrong,'data-src':right})[name]||null};
+    const preview=api.readVideoPoster(null,image,[second.src]);assert.equal(preview.poster,right);assert.equal(preview.posterRank,4);
+    ctx.state.mediaById.set(first.id,first);ctx.state.mediaById.set(second.id,second);
+    assert.equal(api.getDisplayVideoPoster(first),wrong);
+    assert.equal(api.getDisplayVideoPoster(second),'');
+    second.poster=right;ctx.state.mediaRevision++;assert.equal(api.getDisplayVideoPoster(second),right);
+});
+
+test('foreground scanner discovers page 3 without contacting the original tab or scanning gallery DOM',async()=>{
+    const base='https://synthetic.invalid/threads/demo.123/';
+    const makeDoc=links=>({title:'Fixture',querySelectorAll:()=>links.map(href=>({getAttribute:()=>href,textContent:'Next'})),querySelector:()=>null});
+    const state={scanPageFailures:new Map(),mediaById:new Map([[1,{id:1}]]),lastKnownPage:2};
+    const requests=[];
+    const ctx={sourceLocation:new URL(base),URL,document:{},galleryContext:{descriptor:{pageUrls:[base,base+'?page=2']}},galleryForegroundResult:null,state,
+        config:{maxPages:10,scanConcurrency:2,pageScanTailRevalidateCount:2},AbortController,DOMException,
+        assertNotAborted:s=>{if(s.aborted)throw new DOMException('cancelled','AbortError')},
+        setActionButtonsDisabled(){},setCancelButtonVisible(){},setProgress(){},clearProgress(){},showToast(){},addDebugLog(){},scheduleThreadMetadataCacheSave(){},updateCacheStats(){},renderGrid(){},yieldToUi:async()=>{},
+        runConcurrent:async(queue,n,fn)=>{await Promise.all(queue.map(fn));},loadPageScanCache:async()=>null,savePageScanCache:async()=>{},fingerprintThreadPage:()=>'',
+        fetchThreadDocument:async(url,signal,page)=>{requests.push(url);return {document:makeDoc(page===2?['?page=3']:[]),url};},
+        scanMedia:(doc,page)=>{assert.notEqual(doc,ctx.document);return [{id:page}]},addMediaItems:batch=>{for(const item of batch)state.mediaById.set(item.id,item);return batch.length;}};
+    const code=piece(scanner,'    function normalizeUrl(','    function isAttachmentUrl(')+piece(scanner,'    function shouldRevalidateCachedPage(','    async function scanAllThreadPages(')+scanner.slice(scanner.indexOf('    async function scanAllThreadPages('));
+    await vm.runInNewContext(code+'\n;scanAllThreadPages',ctx)('all',true);
+    assert.deepEqual(requests,[base+'?page=2',base+'?page=3']);assert.equal(state.mediaById.size,3);
+    assert.equal(ctx.galleryForegroundResult.failed,0);assert.equal(state.scanRunning,false);
 });
