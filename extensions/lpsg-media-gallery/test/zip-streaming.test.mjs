@@ -101,14 +101,14 @@ test('disk-spool adapter removes only abandoned temp files, holds leases, and cl
     const {tmpdir}=await import('node:os');const {join}=await import('node:path');
     const path=await mkdtemp(join(tmpdir(),'lpsg-spool-fixture-'));
     const held=new Set();let refuse=false;
-    const dir={async *entries(){for(const n of await readdir(path))yield [n,{}];},async removeEntry(name){await unlink(join(path,name));},
+    const dir={async *entries(){for(let i=0;;i++){const names=(await readdir(path)).sort();if(i>=names.length)return;yield [names[i],{}];}},async removeEntry(name){await unlink(join(path,name));},
         async getFileHandle(name){const file=join(path,name);await writeFile(file,'');return {async createWritable(){if(refuse)throw new DOMException('Quota','QuotaExceededError');const handle=await open(file,'w');return new WritableStream({async write(bytes){await handle.writeFile(bytes);},async close(){await handle.close();},async abort(){await handle.close();}});},async getFile(){return new Blob([await readFile(file)]);}};}};
     const navigator={storage:{async getDirectory(){return {async getDirectoryHandle(){return dir;}};}},locks:{async request(name,options,callback){if(typeof options==='function'){callback=options;options={};}if(held.has(name)&&options.ifAvailable)return callback(null);assert.ok(!held.has(name));held.add(name);try{return await callback({name});}finally{held.delete(name);}}}};
     try {
-        const orphan='lpsg-zip-'+'a'.repeat(32)+'.tmp', active='lpsg-zip-'+'b'.repeat(32)+'.tmp';
-        await writeFile(join(path,orphan),'abandoned');await writeFile(join(path,active),'active');await writeFile(join(path,'other'),'unrelated');held.add(active);
+        const orphan='lpsg-zip-'+'a'.repeat(32)+'.tmp', orphan2='lpsg-zip-'+'b'.repeat(32)+'.tmp', active='lpsg-zip-'+'c'.repeat(32)+'.tmp';
+        await writeFile(join(path,orphan),'abandoned');await writeFile(join(path,orphan2),'abandoned');await writeFile(join(path,active),'active');await writeFile(join(path,'other'),'unrelated');held.add(active);
         const ctx=context({navigator});const s=await ctx.api.createZipSpool('video/mp4');assert.equal(s.diskBacked,true);
-        assert.ok(!(await readdir(path)).includes(orphan));assert.ok((await readdir(path)).includes(active));assert.ok((await readdir(path)).includes('other'));
+        assert.ok(!(await readdir(path)).includes(orphan));assert.ok(!(await readdir(path)).includes(orphan2),'deleting while traversing must not skip adjacent abandoned entries');assert.ok((await readdir(path)).includes(active));assert.ok((await readdir(path)).includes('other'));
         await ctx.api.copyZipBody(new Response(new Uint8Array([1,2,3])),s,null,noop,noop);assert.deepEqual([...new Uint8Array(await (await s.blob()).arrayBuffer())],[1,2,3]);
         assert.equal(held.size,2);await s.release();await s.release();assert.equal(held.size,1);
         const abandoned=await ctx.api.createZipSpool('application/zip');await abandoned.discard();assert.equal(held.size,1);

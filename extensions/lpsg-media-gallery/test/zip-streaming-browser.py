@@ -34,10 +34,16 @@ with sync_playwright() as p:
     a.evaluate('async()=>{window.input=await zipFixture.createZipSpool("video/mp4");window.output=await zipFixture.createZipSpool("application/zip");}')
     check(a.evaluate('input.diskBacked && output.diskBacked' if not args.fallback else '!input.diskBacked && !output.diskBacked'), 'selected expected storage backend')
     if not args.fallback:
-        a.evaluate('''async()=>{const dir=await (await navigator.storage.getDirectory()).getDirectoryHandle('lpsg-zip-temporary-v1'); await dir.getFileHandle('lpsg-zip-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.tmp',{create:true}); await dir.getFileHandle('unrelated.txt',{create:true});}''')
+        a.evaluate('''async()=>{const dir=await (await navigator.storage.getDirectory()).getDirectoryHandle('lpsg-zip-temporary-v1'); for(const c of ['a','b']) await dir.getFileHandle('lpsg-zip-'+c.repeat(32)+'.tmp',{create:true}); const file=await dir.getFileHandle('unrelated.txt',{create:true}); const writer=await file.createWritable();await writer.write('preserve me');await writer.close();}''')
+        # Chromium may expose private atomic-write sidecars while createWritable()
+        # is open. Check the exact owned spool set against real cross-tab leases,
+        # not a count of every entry in the browser-managed directory.
+        owned=lambda tab:tab.evaluate('''async()=>{const pattern=/^lpsg-zip-[a-f0-9]{32}\\.tmp$/;const dir=await (await navigator.storage.getDirectory()).getDirectoryHandle('lpsg-zip-temporary-v1');const names=[];for await(const [name] of dir.entries())names.push(name);const locks=(await navigator.locks.query()).held.filter(l=>pattern.test(l.name)).map(l=>l.name).sort();return {names:names.sort(),spools:names.filter(n=>pattern.test(n)).sort(),locks,unrelated:await (await (await dir.getFileHandle('unrelated.txt')).getFile()).text()};}''')
+        before=owned(a)
+        check(len(before['locks'])==2 and set(before['locks']).issubset(before['spools']) and len(before['spools'])==4, f'fixture has two active leases and two orphan spools: {before}')
         b=page();b.evaluate('async()=>{window.other=await zipFixture.createZipSpool("application/zip");}')
-        names=b.evaluate('''async()=>{const dir=await (await navigator.storage.getDirectory()).getDirectoryHandle('lpsg-zip-temporary-v1');const names=[];for await(const [name] of dir.entries())names.push(name);return names;}''')
-        check('lpsg-zip-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.tmp' not in names and 'unrelated.txt' in names and len(names)==4,'orphan cleanup preserves active cross-tab files and unrelated files')
+        after=owned(b)
+        check(len(after['locks'])==3 and set(before['locks']).issubset(after['locks']) and after['spools']==after['locks'] and after['unrelated']=='preserve me',f'orphan cleanup preserves exact active cross-tab files and unrelated bytes: {after}')
         b.evaluate('other.discard()');b.close()
     result=a.evaluate('''async()=>{
       const n=65, chunk=new Uint8Array(1024*1024);chunk.fill(173);let count=0;

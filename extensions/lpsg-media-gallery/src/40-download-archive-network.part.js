@@ -166,11 +166,19 @@
             try {
                 const root = await navigator.storage.getDirectory();
                 const dir = await root.getDirectoryHandle("lpsg-zip-temporary-v1", {create: true});
-                // Only remove our abandoned files, never a file held by another gallery.
-                for await (const [name] of dir.entries()) {
-                    if (!zipSpoolNamePattern.test(name)) continue;
+                // Snapshot names before deletion: a live directory iterator may skip
+                // entries when its contents change. Browser-managed writable sidecars
+                // are not application spool names and must never be removed here.
+                const candidates = [];
+                for await (const [name] of dir.entries()) if (zipSpoolNamePattern.test(name)) candidates.push(name);
+                // Recheck ownership under the exclusive lease, not during enumeration.
+                for (const name of candidates) {
                     await navigator.locks.request(name, {ifAvailable: true}, async lock => {
-                        if (lock) await dir.removeEntry(name).catch(() => {});
+                        if (!lock) return;
+                        try { await dir.removeEntry(name); }
+                        catch (error) {
+                            if (error?.name !== "NotFoundError") addDebugLog("warn", "ZIP abandoned spool cleanup deferred.", {error: stringifyDebugValue(error)});
+                        }
                     });
                 }
                 return dir;
