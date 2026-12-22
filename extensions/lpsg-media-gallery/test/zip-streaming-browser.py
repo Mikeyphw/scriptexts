@@ -3,7 +3,7 @@ import os, zipfile, argparse
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 root = Path(__file__).resolve().parents[1]
-with zipfile.ZipFile(root / 'dist/lpsg-media-gallery-7.0.0.xpi') as package:
+with zipfile.ZipFile(root / 'dist/lpsg-media-gallery-7.0.1.xpi') as package:
     source = package.read('content.js').decode()
     library = package.read('scripts/zip.min.js').decode()
 start = source.index('    // OPFS spooling')

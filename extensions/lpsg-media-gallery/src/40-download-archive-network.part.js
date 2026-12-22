@@ -128,7 +128,6 @@
         if (item.type === "video") {
             sources.push(...(item.sources || []));
             sources.push(...(item.el instanceof HTMLVideoElement ? getVideoSources(item.el) : []));
-            sources.push(...(item.el ? getVideoUrlsNearElement(item.el) : []));
         }
 
         sources.push(item.src);

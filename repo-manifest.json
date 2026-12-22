@@ -156,13 +156,13 @@
     {
       "path": "extensions/lpsg-media-gallery",
       "type": "firefox-extension",
-      "version": "7.0.0",
+      "version": "7.0.1",
       "source_model": "editable-source-with-reproducible-package",
       "canonical_source": "src/",
       "builder": "build.py",
       "firefox_extension_id": "lpsg-media-gallery@mikeyphw.scriptexts",
       "install_artifacts": [
-        "dist/lpsg-media-gallery-7.0.0.xpi",
+        "dist/lpsg-media-gallery-7.0.1.xpi",
         "dist/SHA256SUMS"
       ]
     },

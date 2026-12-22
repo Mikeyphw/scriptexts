@@ -6,7 +6,7 @@ from zipfile import ZipFile
 from playwright.sync_api import sync_playwright
 import os
 ROOT=Path(__file__).resolve().parents[1]
-with ZipFile(ROOT/'dist/lpsg-media-gallery-7.0.0.xpi') as z:
+with ZipFile(ROOT/'dist/lpsg-media-gallery-7.0.1.xpi') as z:
     app=z.read('content.js').decode()
     helper=z.read('scripts/gallery-a11y.js').decode()
     css=z.read('gallery.css').decode()

@@ -158,3 +158,52 @@ test('request timeout aborts a stalled fetch, retries and does not mistake deadl
     const fetchPage=vm.runInNewContext(piece(scanner,'    function parseRetryAfterMs(','    function getPageScanCacheKey(')+'\n;fetchThreadDocument',ctx);
     await assert.rejects(fetchPage('https://synthetic.invalid/threads/demo.123/page-2',new AbortController().signal,2),/timed out/);assert.equal(attempts,2);assert.equal(timers.size,0);
 });
+
+test('query-style navigation preserves advertised next URL and validates same thread',()=>{
+    const origin='https://synthetic.invalid', root=origin+'/threads/demo.123/';
+    const ctx={sourceLocation:new URL(root+'?page=2'), URL,config:{maxPages:10}};
+    const code=piece(scanner,'    function normalizeUrl(','    function isAttachmentUrl(');
+    const api=vm.runInNewContext(code+'\n;({getThreadInfo,discoverThreadPageUrls,isCurrentDocumentUrl})',ctx);
+    const doc={title:'Fixture',querySelectorAll:()=>['?page=3','/threads/other.999/page-9'].map(href=>({getAttribute:()=>href})),querySelector:()=>null};
+    const info=api.getThreadInfo();assert.equal(info.currentPage,2);
+    assert.equal(api.isCurrentDocumentUrl(root+'page-2',info),true);
+    const found=api.discoverThreadPageUrls(doc,info,root+'?page=2');
+    assert.equal(found.length,3);assert.equal(found[2],root+'?page=3');
+});
+
+test('video identity is source-owned even when posters match; local sources exclude siblings and CDN paths are not duplicated',()=>{
+    const origin='https://synthetic.invalid';
+    const ctx={sourceLocation:new URL(origin),URL,config:{formats:['mp4','mov','m4v']}};
+    const code=piece(scanner,'    function normalizeUrl(','    function isAttachmentUrl(')+piece(scanner,'    function isVideoCandidateUrl(','    function getVideoMimeType(')+piece(scanner,'    function getCanonicalVideoAssetId(','    function addMediaItems(');
+    const api=vm.runInNewContext(code+'\n;({getVideoUrlsNearElement,collectVideoUrlsInScope,getLegacyStableMediaId})',ctx);
+    const a={attributes:[{value:'/video/first.mp4'}],querySelectorAll:()=>[],closest:()=>wrapper};
+    const b={attributes:[{value:'https://cdn.synthetic.invalid/video/second.mp4'}],querySelectorAll:()=>[],closest:()=>wrapper};
+    const wrapper={attributes:[],querySelectorAll:()=>[a,b]};
+    assert.deepEqual(Array.from(api.getVideoUrlsNearElement(a)),[origin+'/video/first.mp4']);
+    assert.deepEqual(Array.from(api.getVideoUrlsNearElement(b)),['https://cdn.synthetic.invalid/video/second.mp4']);
+    const empty={attributes:[],querySelectorAll:()=>[],closest:()=>wrapper};
+    assert.equal(api.getVideoUrlsNearElement(empty).length,0);
+    const item={type:'video',poster:origin+'/attachments/posters/default.png',src:origin+'/video/first.mp4'};
+    assert.notEqual(api.getLegacyStableMediaId(item),api.getLegacyStableMediaId({...item,src:origin+'/video/second.mp4'}));
+    assert.equal(api.getLegacyStableMediaId({...item,sources:[origin+'/video/1/unrelated.mp4']}),api.getLegacyStableMediaId(item));
+});
+
+test('optional page cache stops blocking scans after a deadline and rejects legacy poisoned metadata',async()=>{
+    let timeout,cleared=0,calls=0;
+    const ctx={setTimeout:f=>{timeout=f;return 1;},clearTimeout:()=>cleared++,
+        getCacheRecord:async()=>{calls++;return {kind:'pageScan',items:[{}]};},getPageScanCacheKey:()=>'',addDebugLog(){},stringifyDebugValue:String};
+    const api=vm.runInNewContext(piece(scanner,'    let scanCacheUnavailable =','    async function savePageScanCache(')+'\n;({withScanCacheDeadline,loadPageScanCache})',ctx);
+    assert.equal(await api.loadPageScanCache(1),null);assert.equal(calls,1);
+    const stalled=api.withScanCacheDeadline(()=>new Promise(()=>{}));timeout();
+    await assert.rejects(stalled,/deadline/);
+    assert.equal(await api.withScanCacheDeadline(()=>{throw new Error('must not be called');}),null);
+    assert.equal(cleared,2);
+});
+
+test('hidden source yields using a message task rather than a throttled background timer',async()=>{
+    let closed=0;
+    const ctx={isSourceDocument:true,document:{visibilityState:'hidden'},setTimeout(){throw Error('background timer');},
+        MessageChannel:class {constructor(){this.port1={close:()=>closed++};this.port2={close:()=>closed++,postMessage:()=>queueMicrotask(()=>this.port1.onmessage())};}}};
+    const run=vm.runInNewContext(piece(scanner,'    function yieldToUi(','    function assertNotAborted(')+'\n;yieldToUi',ctx);
+    await run();assert.equal(closed,2);
+});
